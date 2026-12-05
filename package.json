@@ -6,7 +6,7 @@
   "main": "index.js",
   "scripts": {
     "setup": "npm ci --include=dev",
-    "dev": "vite",
+    "dev": "npm --prefix frontend run dev",
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint .",
