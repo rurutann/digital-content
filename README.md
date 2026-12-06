@@ -13,7 +13,7 @@ npm test
 
 `cd`のパスは自分が保存した場所に置き換えてください。
 
-`npm run setup`は`npm ci --include=dev`を実行し、コミット済みの`package-lock.json`に従ってVitest・ESLintを含む開発用依存関係をインストールします。ネットワーク接続が必要です。既存の`node_modules`は再作成されます。初回・依存関係変更の取り込み後・ツールが見つからない場合に実行してください。
+`npm run setup`はルートの依存関係を`npm ci --include=dev`で入れた後、`frontend/package.json`に記載されたVite・Tailwind CSS等をインストールします。ネットワーク接続が必要です。既存のルート`node_modules`は再作成されます。初回・依存関係変更の取り込み後・ツールが見つからない場合に実行してください。
 
 ## 開発コマンド
 
