@@ -5,7 +5,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "setup": "npm ci --include=dev",
+    "setup": "npm ci --include=dev && npm --prefix frontend install",
     "dev": "npm --prefix frontend run dev",
     "build": "vite build",
     "preview": "vite preview",
