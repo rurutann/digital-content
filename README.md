@@ -1,61 +1,38 @@
-# まどアルバム
-
-フロントエンドは `frontend/` を作業ディレクトリとして使います。ルート直下の旧Vite JavaScript構成は残してあり、4人で整理方針を決めるまで変更していません。チームで `frontend/` を正式な構成にすることを確認したら、旧構成の削除と、佐藤さんによる `frontend/package-lock.json` の作成を行ってください。
-
-## 開発環境
-
-- Node.js 20.19+ または 22.12+
-- npm
+# ICHIE / digital-content
 
 ## 初回セットアップ
 
-ロックファイルが用意されたら、各メンバーは次のコマンドで依存関係を再現します。ロックファイルの作成・更新は佐藤さんが担当します。
+Node.jsとnpmを用意し、リポジトリを取得した後、**ルートの`digital-content`フォルダ**で実行してください。`frontend`フォルダ内ではありません。
 
-```sh
-cd frontend
-npm ci
-```
-
-開発サーバーを起動します。`--host 0.0.0.0` を指定しているため、同じWi-Fi内のスマートフォンからも開けます。
-
-```sh
-npm run dev
-```
-
-ターミナルに表示されるNetwork URLをスマートフォンで開いてください。
-
-## ビルドとlint
-
-```sh
-cd frontend
-npm run build
+```powershell
+cd C:\Users\masah\Downloads\digital-content
+npm run setup
 npm run lint
+npm test
 ```
 
-## Supabase環境変数
+`cd`のパスは自分が保存した場所に置き換えてください。
 
-`frontend/.env.example` を `frontend/.env.local` にコピーし、SupabaseのProject URLとanon keyを記入してください。フロントエンドとホスティングに設定するのは公開用のanon keyだけです。`service_role` keyは絶対に設定しないでください。`.env.local` はGit管理対象外です。
+`npm run setup`はルートの依存関係を`npm ci --include=dev`で入れた後、`frontend/package.json`に記載されたVite・Tailwind CSS等をインストールします。ネットワーク接続が必要です。既存のルート`node_modules`は再作成されます。初回・依存関係変更の取り込み後・ツールが見つからない場合に実行してください。
 
-```dotenv
-VITE_SUPABASE_URL=https://your-project.supabase.co
-VITE_SUPABASE_ANON_KEY=your-anon-key
-```
+## 開発コマンド
 
-## Vercelへの公開
+以下はすべてルートで実行します。
 
-1. GitHubのリポジトリをVercelにImportし、Root Directoryを `frontend` に設定します。
-2. `VITE_SUPABASE_URL` と `VITE_SUPABASE_ANON_KEY` をPreview / Production環境に登録します。anon keyのみを使い、service_role keyは登録しません。
-3. `main` ブランチをProduction Branchに設定します。以降、`main` へのマージで自動デプロイされます。
-4. 発行されたHTTPS URLをスマートフォンで開き、各画面間を移動できることを確認します。
+| コマンド | 内容 |
+|---|---|
+| `npm run setup` | 開発用依存関係を含めてインストール |
+| `npm run dev` | 開発サーバー起動 |
+| `npm run lint` | ESLintでコード確認 |
+| `npm test` | Vitestでテスト実行 |
+| `npm run build` | ビルド |
 
-`frontend/vercel.json` はReact Routerの各URLをアプリにフォールバックさせます。Vercelプロジェクトへの接続、環境変数の登録、実際の公開URL発行には、チームのVercelアカウントとSupabaseの値が必要です。
+現在はルートの`package.json`と`package-lock.json`で依存関係を管理します。`frontend/package.json`は構成移行用の最小設定で、独立したインストール先ではありません。
 
-## 画面URL
+## Vitest・ESLintが認識されない場合
 
-- `/` ホーム
-- `/rooms/:roomId/invite` 招待
-- `/rooms/:roomId` アルバム
-- `/rooms/:roomId/photos/:photoId` 写真詳細
-- `/expired` 期限切れ
+「内部コマンドまたは外部コマンドとして認識されていません」と出た場合は、ルートで`npm run setup`が正常終了してから、lint・テストを再実行してください。インストールに失敗した場合は、そのエラーを先に解消します。
 
-現在は画面遷移を確認するための空画面です。アルバムから招待・写真詳細へ移動でき、各ページから戻れます。
+VitestとESLintは`devDependencies`に含まれます。`--omit=dev`や`--production`でインストールすると利用できません。グローバルインストールは不要です。
+
+PowerShellで`npm.ps1`の実行が拒否される場合は、同じコマンドの`npm`を`npm.cmd`に置き換えてください。例：`npm.cmd run setup`、`npm.cmd run lint`、`npm.cmd test`。

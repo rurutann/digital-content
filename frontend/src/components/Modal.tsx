@@ -9,7 +9,7 @@ export default function Modal({ title, children, onClose }: { title: string; chi
 
   return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
     <section className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-      <button className="modal__close" aria-label="閉じる" onClick={onClose}>×</button>
+      <button className="modal__close" type="button" aria-label="閉じる" onClick={onClose}>×</button>
       <h2 id="modal-title">{title}</h2>{children}
     </section>
   </div>
