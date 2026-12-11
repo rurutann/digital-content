@@ -10,8 +10,10 @@ export function inspectHeader(bytes) {
         const brands = [word(8)];
         for (let offset = 16; offset + 4 <= size; offset += 4) brands.push(word(offset));
         if (brands.some((brand) => ["avif", "avis"].includes(brand))) return "AVIF（対象外）";
-        if (brands.some((brand) => ["heic", "heix", "hevc", "hevx"].includes(brand))) return "HEIC系";
-        if (brands.some((brand) => ["mif1", "msf1"].includes(brand))) return "HEIF系（コーデック未確定）";
+        if (brands.some((brand) => ["hevc", "hevx"].includes(brand))) return "HEIC系連続画像（対象外）";
+        if (brands.some((brand) => ["heic", "heix"].includes(brand))) return "HEIC系静止画";
+        if (brands.includes("msf1")) return "HEIF系連続画像（コーデック未確定）";
+        if (brands.includes("mif1")) return "HEIF系静止画（コーデック未確定）";
         return "ISO-BMFF（対象未確定）";
     }
     return "不明";
@@ -104,7 +106,9 @@ function setup() {
                         record.share = "共有API完了（保存成功は別途確認）";
                     }
                 } catch (error) {
-                    record.share = error.name === "AbortError" ? "キャンセル等により中断" : "失敗：" + error.name;
+                    record.share = error.name === "AbortError"
+                        ? "中断またはキャンセル（保存できたかは手動で確認）"
+                        : "失敗：" + error.name;
                 }
                 status(record.share);
             });
@@ -132,7 +136,8 @@ function setup() {
         const report = { exportedAt: new Date().toISOString(), userAgent: navigator.userAgent,
             secureContext: window.isSecureContext, scope: "選択後File・ローカル表示・手動保存。実投稿は未検証。",
             summary: summarize(records), records };
-        download(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }), "k01-results.json");
+        const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+        download(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }), `k01-results-${timestamp}.json`);
     });
     byId("reset").addEventListener("click", () => {
         generation += 1;
