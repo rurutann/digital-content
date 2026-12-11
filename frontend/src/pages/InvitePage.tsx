@@ -5,7 +5,9 @@ import { QRCodeSVG } from 'qrcode.react'
 export default function InvitePage() {
   const { roomId = 'demo' } = useParams()
   const [copyStatus, setCopyStatus] = useState('')
-  const inviteUrl = `${window.location.origin}/rooms/${encodeURIComponent(roomId)}/invite`
+  // QR and copied links should open the album directly, including on a phone
+  // that has never visited this browser session.
+  const inviteUrl = `${window.location.origin}/rooms/${encodeURIComponent(roomId)}`
 
   async function copyInviteUrl() {
     try {
