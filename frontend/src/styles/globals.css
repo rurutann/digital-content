@@ -35,6 +35,14 @@ h1 { margin-bottom: 12px; font-size: clamp(24px, 6vw, 34px); letter-spacing: -.0
 .wordmark { font-weight: 750; letter-spacing: -.03em; }
 .invite-card { width: min(100%, 520px); margin: 8vh auto; padding: 36px; text-align: center; }
 .invite-card .button { width: 100%; }
+.invite-qr { display: grid; width: fit-content; margin: 24px auto; padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: white; }
+.invite-url-row { display: flex; gap: 8px; align-items: center; }
+.invite-url-row .button { width: auto; }
+.invite-copy-button { flex: 0 0 48px; padding: 0; }
+.invite-url { width: 100%; min-width: 0; min-height: 46px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: #fafaf8; color: var(--ink); font: inherit; font-size: 14px; }
+.copy-message { min-height: 24px; margin: 8px 0 12px; color: var(--green); font-size: 14px; }
+.form-error { margin: 18px 0 0; color: #b42318; line-height: 1.6; }
+.invite-album-button { margin-top: 4px; }
 .empty-state__label { margin: 20px 0; color: var(--muted); overflow-wrap: anywhere; }
 .album-heading { padding: 28px 0 20px; }
 .album-actions { display: flex; flex-wrap: wrap; gap: 10px; }
