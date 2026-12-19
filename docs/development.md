@@ -114,6 +114,19 @@ npm run db:start     # ローカルのSupabaseを起動
 - **取り込み済み（mainに入った）migrationファイルは修正しないでください。** 変更は新しいファイルで追加します（[database.md](database.md) 6章）。
 - テストは `backend/supabase/tests/db/` に `*.test.sql` の名前で置きます（pgTAPという仕組みで書きます）。
 
+### テーブル・関数を追加するときは、権限（GRANT）を必ず書く
+
+**ローカルとクラウドでは、新しいテーブルに自動で付く権限が違います。** ローカルでは全員に付き、クラウドでは付きません。そのまま作ると「ローカルでは動くのに、クラウドでは `permission denied` になる」ことが起きます。
+そのため、`20261219043405_grant_table_privileges.sql` で、両方とも**自動では付かない**ようにそろえました。テーブルを追加する migration には、次のように必要な権限を書いてください。
+
+```sql
+grant select on table public.<テーブル名> to authenticated;                         -- 画面から読む場合（どの行が見えるかは RLS）
+grant select, insert, update, delete on table public.<テーブル名> to service_role;  -- Edge Function が読み書きする場合
+```
+
+- `anon`（サインインしていない端末）には何も付けません。
+- **関数は例外で、作った時点で全員が実行できます**（PostgreSQL の決まり。ローカル・クラウド共通）。実行させたくない関数は、`revoke execute on function ... from public, anon;` を書いてください。
+
 ---
 
 ## 5. Edge Function（ローカル）
@@ -135,9 +148,24 @@ npx supabase functions serve --workdir backend
 
 | 項目 | 内容 |
 |---|---|
-| プロジェクト | （作成後に記入：プロジェクト名・リージョン） |
-| URL | （作成後に記入：`https://<プロジェクトID>.supabase.co`） |
-| メンバー | 4人をダッシュボードのメンバーに招待する |
+| プロジェクト名 | `ichie` |
+| プロジェクトID | `jgpzpfeytgsyoftiqauy` |
+| URL | `https://jgpzpfeytgsyoftiqauy.supabase.co` |
+| リージョン | Northeast Asia (Tokyo)（`ap-northeast-1`） |
+| プラン | Free（無料） |
+| メンバー | 4人をダッシュボードの組織のメンバーに招待する（招待状況：相談して記入） |
+
+プロジェクトIDとURLは秘密の値ではありません。
+
+### 無料プランの注意点
+
+| 上限 | ICHIEで気をつけること |
+|---|---|
+| **写真の倉庫（Storage）1GB** | 1部屋の上限は500MBなので、満杯に近い部屋が2つあると届く。24時間後の自動削除（K06）で空く |
+| **データの送信量 月5GB** | 写真を見る・保存するたびに増える。例：5MBの写真100枚を30人が全部開くと約15GB。**大人数でのデモの前に見積もる** |
+| **1週間使わないと休止する** | ダッシュボードから再開できる。**発表・デモの前に、休止していないか確認する** |
+
+（2026年12月時点の [料金ページ](https://supabase.com/pricing) より）
 
 ### 6.2 鍵の扱い
 
@@ -154,24 +182,29 @@ npx supabase functions serve --workdir backend
 ダッシュボードで設定します。
 
 - Authentication → Sign In / Providers → **Allow anonymous sign-ins を有効にする**
-- Authentication → Rate Limits → **匿名サインインの上限を引き上げる**
+- Authentication → Rate Limits → **匿名サインインの上限を引き上げる**（300程度）
   （初期値は「同じIPアドレスから1時間に30回」。パーティー会場で全員が同じWi-Fiにつなぐと、30人を超えるとサインインできなくなるため）
+- **どちらも、変更したらページ下の「Save changes」を押す。** スイッチを切り替えただけでは保存されない（画面を再読み込みして、オンのままか確認する）
+
+匿名サインインのCAPTCHA（ロボット対策）は、「QRを読んですぐ参加」の手軽さを損なうため、MVPでは使いません（上限で守る。Phase 2で検討）。
 
 ### 6.4 migrationをクラウドに反映する
 
-最初に1回、ローカルのリポジトリとクラウドのプロジェクトを結び付けます（DBのパスワードを聞かれます）。
+最初に1回、ローカルのリポジトリとクラウドのプロジェクトを結び付けます（ブラウザでのログインと、DBのパスワードの入力があります）。
 
 ```powershell
 npx supabase login
-npx supabase link --project-ref <プロジェクトID> --workdir backend
+npx supabase link --project-ref jgpzpfeytgsyoftiqauy --workdir backend
 ```
 
-その後は、mainに入ったmigrationを反映するたびに、次を実行します。
+その後は、mainに入ったmigrationを反映するたびに、mainに切り替えて最新にしてから、次を実行します。
 
 ```powershell
-npx supabase db push --workdir backend
+npx supabase db push --remote --workdir backend --dry-run   # 何が反映されるかの確認だけ（反映しない）
+npx supabase db push --remote --workdir backend             # 実際に反映する
 ```
 
+- **`--remote` を必ず付けてください。** Supabase CLI 3.x では、付けないとローカルが対象になります。
 - **反映するのは、mainにマージされたmigrationだけ**にしてください（作業中のブランチから反映しない）。
 - seed（開発用データ）はクラウドには入りません。
 - 反映できる人：（相談して記入）
@@ -244,4 +277,4 @@ Dockerのデータ（`docker_data.vhdx`）は、中身を消しても自動で�
 
 | 日付 | 内容 |
 |---|---|
-| 2026-12-19 | 初版（T02）。ローカル環境の手順。クラウドは作成後に記入 |
+| 2026-12-19 | 初版（T02）。ローカル環境の手順。クラウドのプロジェクト情報、無料プランの注意点、権限（GRANT）のルール、`db push --remote` を追記 |
