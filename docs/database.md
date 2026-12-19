@@ -133,17 +133,29 @@ Storageのファイルは連動しません。**自動削除（K06）は「Stora
 | Storageのポリシー（参加者だけが自分の部屋のフォルダに送れる・読める） | K02（斎藤） |
 | 書き込み（作成・参加・写真の登録・削除） | Edge Functionが service_role で行う。関数の中で権限を確認する |
 
+**テーブルの権限（GRANT）：** RLSの前に、テーブルそのものへの権限が必要です。ローカルとクラウドで自動で付く権限が違うため、migration（`20261219043405_grant_table_privileges.sql`、T02）で明示しています。
+
+| ロール | 誰か | 権限 |
+|---|---|---|
+| `service_role` | Edge Function | 読む・書く・消す |
+| `authenticated` | 匿名ユーザーを含む、サインイン済みの端末 | **読むだけ**（どの行が見えるかはRLSで決める） |
+| `anon` | サインインしていない端末 | なし |
+
+- テーブルを追加するときは、その migration に GRANT を書いてください（自動では付きません）。
+- 関数は、作った時点で全員が実行できます。判定用の関数（T04）などは、関数ごとに実行できる人を設定してください。
+- 匿名ユーザーも `authenticated` として扱われます。**RLSのポリシーは「サインインしているか」ではなく「入室名簿に載っているか」で判定してください**（T04）。
+
 ---
 
 ## 6. migrationと型
 
 - migrationは `backend/supabase/migrations/` に、`作成日時_用途.sql` の名前で追加します。**取り込み済みのファイルは修正せず、変更は新しいファイルで追加します。**
 - 基本テーブル：`20261120090000_create_base_tables.sql`（T01）
-- 型ファイル `frontend/src/types/database.ts` は、DBから自動生成します（手で編集しない）。
+- 型ファイル `frontend/src/types/database.ts` は、ローカルのDBから自動生成します（手で編集しない）。ローカルのSupabaseを起動した状態で、リポジトリ直下で次を実行します（手順は [development.md](development.md)）。
   ```
-  supabase gen types typescript --local > frontend/src/types/database.ts
+  npm run db:types
   ```
-  ※ 2026-11-20時点では、ローカル環境（T02）が未整備のため、生成結果と同じ形で手書きしています。環境ができたら生成し直して置き換えます。
+  ※ 2026-12-19：T02でローカル環境ができたため、手書きの型を生成したものに置き換えました（列と型は同じ）。
 - DBを変更したら、志鳥に型の再生成を依頼してください。
 
 ---
