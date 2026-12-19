@@ -9,6 +9,12 @@
     "dev": "npm --prefix frontend run dev",
     "build": "npm --prefix frontend run build",
     "preview": "npm --prefix frontend run preview",
+    "db:start": "supabase start --workdir backend",
+    "db:stop": "supabase stop --workdir backend",
+    "db:status": "supabase status --workdir backend",
+    "db:reset": "supabase db reset --workdir backend",
+    "db:test": "supabase test db --workdir backend",
+    "db:types": "supabase gen types typescript --local --workdir backend > frontend/src/types/database.ts",
     "lint": "eslint .",
     "test": "vitest run"
   },
@@ -37,6 +43,7 @@
     "eslint-plugin-react-refresh": "^0.5.7",
     "globals": "^17.13.0",
     "jsdom": "^29.1.1",
+    "supabase": "^3.7.0",
     "vite": "^8.3.5",
     "vitest": "^5.0.5"
   }

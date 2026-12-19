@@ -139,11 +139,11 @@ Storageのファイルは連動しません。**自動削除（K06）は「Stora
 
 - migrationは `backend/supabase/migrations/` に、`作成日時_用途.sql` の名前で追加します。**取り込み済みのファイルは修正せず、変更は新しいファイルで追加します。**
 - 基本テーブル：`20261120090000_create_base_tables.sql`（T01）
-- 型ファイル `frontend/src/types/database.ts` は、DBから自動生成します（手で編集しない）。
+- 型ファイル `frontend/src/types/database.ts` は、ローカルのDBから自動生成します（手で編集しない）。ローカルのSupabaseを起動した状態で、リポジトリ直下で次を実行します（手順は [development.md](development.md)）。
   ```
-  supabase gen types typescript --local > frontend/src/types/database.ts
+  npm run db:types
   ```
-  ※ 2026-11-20時点では、ローカル環境（T02）が未整備のため、生成結果と同じ形で手書きしています。環境ができたら生成し直して置き換えます。
+  ※ 2026-12-19：T02でローカル環境ができたため、手書きの型を生成したものに置き換えました（列と型は同じ）。
 - DBを変更したら、志鳥に型の再生成を依頼してください。
 
 ---
