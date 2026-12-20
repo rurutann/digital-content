@@ -237,7 +237,7 @@ const { data, error } = await supabase.functions.invoke('upload-photo', {
 
 **エラー：** `UNAUTHENTICATED`、`NOT_MEMBER`、`ROOM_NOT_FOUND`、`ROOM_EXPIRED`、`PHOTO_LIMIT_EXCEEDED`、`STORAGE_LIMIT_EXCEEDED`、`FILE_TOO_LARGE`、`UNSUPPORTED_FORMAT`
 
-- **再試行：** ②で失敗したら②から、③で失敗したら③だけやり直します（同じ `photo_id` を使う）。
+- **再試行：** ②で失敗したら②からやり直します。③の登録に失敗した場合、サーバーは②で送った元画像をStorageから削除してエラーを返します。再試行では②のアップロードからやり直し、同じ `photo_id` とStorageパスを使って③を呼び直します。A02は失敗した写真だけこの手順で再試行します。
 - ②の前に、端末側でも20MB・形式を確認すると、早めにエラーを出せます（補助）。
 - ②だけ成功して③が呼ばれなかったファイルは、部屋の自動削除（K06）で一緒に消えます。
 - **HEICは、①の前に端末側でJPEGへ変換してから送ります**（A02）。サーバーが受け付けるのはJPEG・PNGだけです。20MBの確認は変換後のファイルで行います。
