@@ -1,0 +1,168 @@
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { Image } from 'https://deno.land/x/imagescript@1.2.15/mod.ts'
+import {
+  detectImageMime,
+  MAX_PHOTO_BYTES,
+  PHOTO_BUCKET,
+  parseUploadPhotoInput,
+  THUMBNAIL_MAX_EDGE,
+  thumbnailStoragePath,
+} from './validation.ts'
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+}
+
+function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  })
+}
+
+function error(status: number, code: string, message: string): Response {
+  return json(status, { error: { code, message } })
+}
+
+function getEnv(name: string): string {
+  const value = Deno.env.get(name)
+  if (!value) throw new Error(`Missing environment variable: ${name}`)
+  return value
+}
+
+async function createThumbnail(bytes: Uint8Array): Promise<Uint8Array | null> {
+  try {
+    const image = await Image.decode(bytes)
+    const ratio = Math.min(1, THUMBNAIL_MAX_EDGE / Math.max(image.width, image.height))
+    const width = Math.max(1, Math.round(image.width * ratio))
+    const height = Math.max(1, Math.round(image.height * ratio))
+    image.resize(width, height)
+    return await image.encodeJPEG(78)
+  } catch (cause) {
+    console.error('Thumbnail generation failed; original will be used', cause)
+    return null
+  }
+}
+
+Deno.serve(async (request) => {
+  if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+  if (request.method !== 'POST') return error(405, 'METHOD_NOT_ALLOWED', 'Only POST is supported')
+
+  const authorization = request.headers.get('Authorization')
+  if (!authorization?.startsWith('Bearer ')) {
+    return error(401, 'UNAUTHENTICATED', 'A valid login is required')
+  }
+
+  try {
+    const url = getEnv('SUPABASE_URL')
+    const anonKey = getEnv('SUPABASE_ANON_KEY')
+    const serviceRoleKey = getEnv('SUPABASE_SERVICE_ROLE_KEY')
+    const userClient = createClient(url, anonKey, {
+      global: { headers: { Authorization: authorization } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+    const admin = createClient(url, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+
+    const { data: authData, error: authError } = await userClient.auth.getUser()
+    if (authError || !authData.user) return error(401, 'UNAUTHENTICATED', 'A valid login is required')
+
+    let rawBody: unknown
+    try {
+      rawBody = await request.json()
+    } catch {
+      return error(400, 'INVALID_REQUEST', 'Request body must be valid JSON')
+    }
+    const input = parseUploadPhotoInput(rawBody)
+    if (!input) return error(400, 'INVALID_REQUEST', 'room_id, photo_id, or storage_path is invalid')
+
+    const { data: room, error: roomError } = await admin
+      .from('rooms')
+      .select('id, expires_at')
+      .eq('id', input.room_id)
+      .maybeSingle()
+    if (roomError) return error(500, 'INTERNAL_ERROR', 'Could not check the room')
+    if (!room) return error(404, 'ROOM_NOT_FOUND', 'Room was not found')
+    if (Date.now() > new Date(room.expires_at).getTime()) {
+      return error(410, 'ROOM_EXPIRED', 'Room has expired')
+    }
+
+    // K02 performs this check directly so it does not depend on the later T04 helper.
+    const { data: membership, error: membershipError } = await admin
+      .from('room_members')
+      .select('user_id')
+      .eq('room_id', input.room_id)
+      .eq('user_id', authData.user.id)
+      .maybeSingle()
+    if (membershipError) return error(500, 'INTERNAL_ERROR', 'Could not check room membership')
+    if (!membership) return error(403, 'NOT_MEMBER', 'User is not a member of this room')
+
+    const { data: object, error: downloadError } = await admin.storage
+      .from(PHOTO_BUCKET)
+      .download(input.storage_path)
+    if (downloadError || !object) return error(400, 'UPLOAD_NOT_FOUND', 'Upload the image to Storage first')
+
+    const bytes = new Uint8Array(await object.arrayBuffer())
+    if (bytes.length === 0) {
+      await admin.storage.from(PHOTO_BUCKET).remove([input.storage_path])
+      return error(415, 'UNSUPPORTED_FORMAT', 'Empty files are not supported')
+    }
+    if (bytes.length > MAX_PHOTO_BYTES) {
+      await admin.storage.from(PHOTO_BUCKET).remove([input.storage_path])
+      return error(413, 'FILE_TOO_LARGE', 'Image exceeds the 20 MB limit')
+    }
+
+    const mimeType = detectImageMime(bytes)
+    if (!mimeType) {
+      await admin.storage.from(PHOTO_BUCKET).remove([input.storage_path])
+      return error(415, 'UNSUPPORTED_FORMAT', 'Only JPEG and PNG are supported')
+    }
+    const expectedExtension = mimeType === 'image/jpeg' ? '.jpg' : '.png'
+    if (!input.storage_path.endsWith(expectedExtension)) {
+      await admin.storage.from(PHOTO_BUCKET).remove([input.storage_path])
+      return error(415, 'UNSUPPORTED_FORMAT', 'File type does not match Storage path')
+    }
+
+    const thumbPath = thumbnailStoragePath(input.storage_path)
+    const thumbnail = await createThumbnail(bytes)
+    let thumbnailPath: string | null = null
+    if (thumbnail) {
+      const { error: thumbnailError } = await admin.storage.from(PHOTO_BUCKET).upload(thumbPath, thumbnail, {
+        contentType: 'image/jpeg',
+        upsert: false,
+      })
+      if (!thumbnailError) thumbnailPath = thumbPath
+      else console.error('Thumbnail upload failed; original will be used', thumbnailError)
+    }
+
+    const photo = {
+      id: input.photo_id,
+      room_id: input.room_id,
+      uploader_id: authData.user.id,
+      storage_path: input.storage_path,
+      thumbnail_path: thumbnailPath,
+      mime_type: mimeType,
+      size_bytes: bytes.length,
+    }
+    const { data: inserted, error: insertError } = await admin
+      .from('photos')
+      .insert(photo)
+      .select('id, room_id, uploader_id, storage_path, thumbnail_path, mime_type, size_bytes, created_at')
+      .single()
+
+    if (insertError || !inserted) {
+      const paths = [input.storage_path, thumbPath]
+      const { error: cleanupError } = await admin.storage.from(PHOTO_BUCKET).remove(paths)
+      if (cleanupError) console.error('Failed to clean up after photo registration failure', cleanupError)
+      return error(500, 'INTERNAL_ERROR', 'Photo registration failed; upload the file again to retry')
+    }
+
+    return json(201, inserted)
+  } catch (cause) {
+    console.error('upload-photo failed', cause)
+    return error(500, 'INTERNAL_ERROR', 'Photo registration failed')
+  }
+})
