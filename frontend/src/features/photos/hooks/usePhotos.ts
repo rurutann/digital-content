@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+﻿import { useCallback, useEffect, useState } from 'react';
 import { fetchPhotos } from '../api';
 import type { Photo, PhotoListState } from '../types';
 
 export function usePhotos(roomId: string) {
   const [photos, setPhotos] = useState<Photo[]>([]);
+  const [photosRoomId, setPhotosRoomId] = useState(roomId);
   const [state, setState] = useState<PhotoListState>('idle');
   const [error, setError] = useState<Error | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -12,6 +13,8 @@ export function usePhotos(roomId: string) {
 
   useEffect(() => {
     let active = true;
+    setPhotos([]);
+    setPhotosRoomId(roomId);
     setState('loading');
     setError(null);
 
@@ -31,7 +34,7 @@ export function usePhotos(roomId: string) {
   }, [roomId, refreshKey]);
 
   return {
-    photos,
+    photos: photosRoomId === roomId ? photos : [],
     state,
     isLoading: state === 'idle' || state === 'loading',
     error,
