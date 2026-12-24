@@ -1,4 +1,4 @@
-import type { Tables } from '../../types/database';
+﻿import type { Tables } from '../../types/database';
 
 /** A row from the T01 photos table. Database field names stay snake_case. */
 export type PhotoRecord = Tables<'photos'>;

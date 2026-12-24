@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+﻿import { useCallback, useEffect, useState } from 'react';
 import { fetchPhotos } from '../api';
 import type { Photo, PhotoListState } from '../types';
 

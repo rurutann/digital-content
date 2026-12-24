@@ -1,6 +1,6 @@
 # API仕様（ICHIE MVP）
 
-担当：志鳥（T01） ／ 最終更新：2026-11-20
+担当：志鳥（T01） ／ 最終更新：2026-12-24
 
 画面（フロントエンド）とサーバー（Supabase）のやり取りの約束をまとめたものです。
 テーブルの中身は [database.md](database.md) を見てください。
@@ -42,18 +42,30 @@
 
 ### 2.1 形
 
-Edge Function が失敗したときは、次の形で返します。
+Edge Function が失敗したときは、**すべての関数で**、次の形で返します（HTTPの状態コードは 2.2 の表のとおり）。
 
 ```json
 {
-  "error": {
-    "code": "ROOM_EXPIRED",
-    "message": "このルームは期限切れです"
-  }
+  "code": "ROOM_EXPIRED",
+  "message": "このルームは期限切れです"
 }
 ```
 
 - 画面の出し分けには **`code` を使ってください。** `message` は確認用で、文言が変わることがあります。
+- DB（PostgREST）やStorageのエラーも `code` と `message` を持つので、画面側は同じ読み方で扱えます。
+- 成功か失敗かは、HTTPの状態コードで判断します（supabase-js が自動で見分け、失敗なら `error` に入ります）。
+- 画面側での読み方の例：
+
+  ```ts
+  const { data, error } = await supabase.functions.invoke('upload-photo', { body })
+  if (error) {
+    // 失敗時の本文は error.context（Response）に入っている
+    const body = await error.context?.json?.().catch(() => null)
+    const code = body?.code ?? 'INTERNAL_ERROR'
+  }
+  ```
+
+- Edge Function 側では、共通の部品 `functions/_shared/errors.ts`（T03）でこの形を作ります。
 
 ### 2.2 エラーコード一覧
 
@@ -222,7 +234,7 @@ const { data, error } = await supabase.storage.from('<バケット名>').createS
 ③ 登録を頼む（upload-photo）
      サーバーが確認：参加者か・期限内か・ファイルがあるか・送った本人か・サイズと形式・部屋の上限
      → OK：一覧用の縮小画像を作り、写真の台帳に登録し、部屋の枚数・容量を増やして返す
-     → NG：送られたファイルを消して、エラーを返す
+     → NG：未登録のアップロードファイルを削除して、エラーを返す。登録済み写真のファイルは削除しない
 ```
 
 **③の呼び方（案）：**
@@ -237,13 +249,13 @@ const { data, error } = await supabase.functions.invoke('upload-photo', {
 
 **エラー：** `UNAUTHENTICATED`、`NOT_MEMBER`、`ROOM_NOT_FOUND`、`ROOM_EXPIRED`、`PHOTO_LIMIT_EXCEEDED`、`STORAGE_LIMIT_EXCEEDED`、`FILE_TOO_LARGE`、`UNSUPPORTED_FORMAT`
 
-- **再試行：** ②で失敗したら②からやり直します。③の登録に失敗した場合、サーバーは②で送った元画像をStorageから削除してエラーを返します。再試行では②のアップロードからやり直し、同じ `photo_id` とStorageパスを使って③を呼び直します。A02は失敗した写真だけこの手順で再試行します。
+- **再試行：** A02は②で同じStorageパスへ`upsert: true`で送信します。③で登録に失敗した場合、サーバーは未登録の元画像と縮小画像を削除します。DB登録済みの同一`photo_id`・同一ユーザー・同一パスへの再試行は、登録済み写真を返してファイルを削除しません。A02は失敗した写真だけを再試行します。
 - ②の前に、端末側でも20MB・形式を確認すると、早めにエラーを出せます（補助）。
 - ②だけ成功して③が呼ばれなかったファイルは、部屋の自動削除（K06）で一緒に消えます。
 - **HEICは、①の前に端末側でJPEGへ変換してから送ります**（A02）。サーバーが受け付けるのはJPEG・PNGだけです。20MBの確認は変換後のファイルで行います。
 - ②は、**端末から supabase-js で Storage へ直接送ります。** Storageのポリシーで、参加者だけが自分の部屋のフォルダに送れるようにします（K02）。
 - 縮小画像を作れなかった場合も登録は成功させ、`thumbnail_path` を null にします（一覧では元の写真を表示）。
-- 保留：バケット名と②のコード例は K02（斎藤）で追記します。
+- バケット名は `room-photos` です。エラーの形は 2.1 のとおりです。
 
 ### 4.6 写真を削除する（delete-photo）— K04（斎藤）、A05（雨谷）
 
@@ -308,3 +320,4 @@ Cronから呼ばれる内部処理です。画面からは呼びません。
 | 日付 | 内容 |
 |---|---|
 | 2026-11-20 | 初版（T01） |
+| 2026-12-24 | 2.1 エラーの形を `{ code, message }` に統一（実装済みの upload-photo・A02 に合わせた。以前の `{ error: { code, message } }` は使わない） |
