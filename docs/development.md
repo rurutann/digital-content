@@ -1,6 +1,6 @@
 # 開発環境（Supabase）の使い方
 
-担当：志鳥（T02） ／ 最終更新：2026-12-19
+担当：志鳥（T02） ／ 最終更新：2026-12-24
 
 このファイルは、**ローカルのSupabaseを動かして開発する手順**と、**クラウドのSupabaseへ反映する手順**をまとめたものです。
 フロントエンドの準備（`npm run setup` など）は [README.md](../README.md) を見てください。
@@ -28,14 +28,26 @@ DBの中身は [database.md](database.md)、APIは [api.md](api.md) を見てく
 |---|---|---|
 | Node.js（22以上） | `node -v` | |
 | Git | `git --version` | |
-| **Docker Desktop** | 画面左下が「Engine running」（緑） | ローカルのSupabaseに必要 |
+| **Docker Desktop** | 下の「Docker Desktopの起動」を参照 | ローカルのSupabaseに必要 |
 | **ディスクの空き 15GB 以上** | エクスプローラーでCドライブを確認 | Supabaseの部品だけで約7〜8GB使う。**空きがなくなるとDockerが壊れることがある**（9章） |
+| メモリ | タスクマネージャー | ローカルのSupabaseは約2GB使う。**8GB前後のPCでは、ほかのアプリを閉じてから起動する** |
 
 Supabase CLI（`supabase` コマンド）は、リポジトリの開発用の部品に入っています。別にインストールする必要はありません。
 
+### Docker Desktopの起動
+
+ローカルのSupabaseを使う前に、**毎回 Docker Desktop を起動**します。
+
+1. Docker Desktop を起動する
+2. 画面左下が「Engine running」（緑）になり、画面下に「RAM」「Disk」の数字が出るまで待つ
+3. **緑になってから、さらに1〜2分待つ**（起動直後は、緑でもエラーが返ることがある）
+4. 初めて使うときは、`docker run --rm hello-world` で「Hello from Docker!」と出ることを確認する
+
+使い終わったら、Docker Desktop は終了してかまいません（タスクバーのクジラのアイコンを右クリック → Quit Docker Desktop）。
+
 ### 2.2 準備
 
-リポジトリ直下（`digital-content` フォルダ）で実行します。
+Docker Desktop を起動してから（2.1「Docker Desktopの起動」）、リポジトリ直下（`digital-content` フォルダ）で実行します。
 
 ```powershell
 npm run setup        # 部品をインストール（Supabase CLIも入る）
@@ -77,7 +89,7 @@ npm run db:start     # ローカルのSupabaseを起動
 | 用途 | URL |
 |---|---|
 | API（フロントエンドからつなぐ先） | http://127.0.0.1:54321 |
-| **管理画面（Studio）** | http://127.0.0.1:54323 （テーブルの中身を見たり、SQLを実行したりできる） |
+| **管理画面（Studio）** | http://127.0.0.1:54323 （テーブルの中身を見たり、SQLを実行したりできる。起動直後は開くまで1〜2分かかることがある） |
 | メールの確認（Mailpit） | http://127.0.0.1:54324 （ICHIEではメールを使わない） |
 
 ### 開発用データ（seed）
@@ -249,11 +261,23 @@ npx supabase functions deploy <関数名> --workdir backend
 
 | 症状 | 対処 |
 |---|---|
-| `db:start` で「Docker」に関するエラーが出る | Docker Desktopを起動し、画面左下が「Engine running」になってから実行する |
+| `db:start` で「Docker」に関するエラーが出る | Docker Desktopを起動し、画面左下が「Engine running」になってから1〜2分待って実行する（2章「Docker Desktopの起動」） |
+| PowerShellで `npm` が「スクリプトの実行が無効」などで拒否される | Windowsの実行ポリシーによるもの。`npm` を `npm.cmd` に置き換えて実行する（例：`npm.cmd run setup`。[README.md](../README.md) も参照） |
+| 管理画面（Studio）が開かない・タイムアウトする | 起動直後は時間がかかる。1〜2分待ってから開き直す。メモリが少ないPCでは、ほかのアプリを閉じる |
 | `toomanyrequests: Rate exceeded` と出る | ダウンロード元の混雑。自動で再試行されるので、そのまま待つ。止まった場合は時間をおいて `db:start` をやり直す |
 | ポートが使われている（`port is already allocated`） | ほかのSupabaseが動いている。`npx supabase stop --all --workdir backend` で止めてから起動する |
 | 画面からSupabaseにつながらない | `.env.local` の値を確認し、`npm run dev` を一度止めてから起動し直す |
 | `supabase` が見つからない | リポジトリ直下で `npm run setup` を実行する |
+
+### AI（コーディングアシスタント）に作業してもらうとき
+
+AIは、安全のために制限された環境でコマンドを実行することがあります。その場合、次のようなエラーが出ても、**Supabase や手順の問題ではありません。**
+
+- Docker へのアクセスが拒否される、`EPERM`・アクセス拒否と出る
+- `npm run db:test` が `Connection terminated unexpectedly` で失敗する
+- 管理画面（Studio）がタイムアウトする
+
+**対処：** そのコマンドを、**自分で VS Code のターミナルから実行**してください。管理画面も、自分のブラウザで開いてください。また、Docker Desktop の起動・終了は、AIではなく自分で行ってください。
 
 ## 9. ディスクの空きがなくなったとき（Windows）
 
@@ -278,3 +302,4 @@ Dockerのデータ（`docker_data.vhdx`）は、中身を消しても自動で�
 | 日付 | 内容 |
 |---|---|
 | 2026-12-19 | 初版（T02）。ローカル環境の手順。クラウドのプロジェクト情報、無料プランの注意点、権限（GRANT）のルール、`db push --remote` を追記 |
+| 2026-12-24 | 4人の起動確認の結果を反映（Docker Desktopの起動手順、メモリの注意、Studioの待ち時間、PowerShellで `npm.cmd` を使う場合、AIに作業してもらうときの注意） |

@@ -1,4 +1,4 @@
-c# ICHIE MVP Issue一覧（機能単位・段階版）
+# ICHIE MVP Issue一覧（機能単位・段階版）
 
 対象リポジトリ：rurutann/digital-content
 
@@ -57,7 +57,7 @@ c# ICHIE MVP Issue一覧（機能単位・段階版）
 | ---------------------------------------------------------------------------------------------- | ---- | --------------------------------------- |
 | `frontend/package.json`・ロックファイル・Vite/TS/ESLint設定・ルートの`README.md`・`.gitignore` | 佐藤 | ライブラリの追加（JSZipなど）           |
 | `docs/api.md`・`docs/database.md`・`frontend/src/types/database.ts`                            | 志鳥 | API・DB仕様の追加や変更、生成型の再生成 |
-| `backend/supabase/config.toml`・`seed.sql`・`functions/_shared/`・`frontend/.env.example`      | 志鳥 | 共通の認証・エラー処理、環境変数の追加  |
+| `backend/supabase/config.jsonc`・`seed.sql`・`functions/_shared/`・`frontend/.env.example`      | 志鳥 | 共通の認証・エラー処理、環境変数の追加  |
 | migration（基本テーブル・RLS）                                                                 | 志鳥 | テーブルや列の追加                      |
 | migration（Storage・容量・Cron）・`docs/storage.md`                                            | 斎藤 | Storageパスや容量管理の変更             |
 
