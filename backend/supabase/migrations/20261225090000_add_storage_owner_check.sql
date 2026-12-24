@@ -15,7 +15,7 @@ as $$
     from storage.objects object_row
     where object_row.bucket_id = target_bucket_id
       and object_row.name = target_object_name
-      and object_row.owner_id = target_user_id
+      and object_row.owner_id = target_user_id::text
   );
 $$;
 

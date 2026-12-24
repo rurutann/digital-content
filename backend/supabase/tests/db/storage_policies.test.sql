@@ -46,14 +46,15 @@ select throws_ok(
   '42501', null,
   'non-member cannot upload to the room path'
 );
+update storage.objects set metadata = '{"forbidden":true}'::jsonb
+where bucket_id = 'room-photos'
+  and name = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc/11111111-1111-4111-8111-111111111111.jpg';
+reset role;
 select is(
-  (with changed as (
-    update storage.objects set metadata = '{"forbidden":true}'::jsonb
+  (select metadata->>'forbidden' from storage.objects
     where bucket_id = 'room-photos'
-      and name = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc/11111111-1111-4111-8111-111111111111.jpg'
-    returning 1
-  ) select count(*)::int from changed),
-  0,
+      and name = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc/11111111-1111-4111-8111-111111111111.jpg'),
+  null,
   'non-owner cannot update another member object for retry'
 );
 
