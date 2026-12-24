@@ -9,6 +9,12 @@
     "dev": "npm --prefix frontend run dev",
     "build": "npm --prefix frontend run build",
     "preview": "npm --prefix frontend run preview",
+    "db:start": "supabase start --workdir backend",
+    "db:stop": "supabase stop --workdir backend",
+    "db:status": "supabase status --workdir backend",
+    "db:reset": "supabase db reset --workdir backend",
+    "db:test": "supabase test db --workdir backend",
+    "db:types": "supabase gen types typescript --local --workdir backend > frontend/src/types/database.ts",
     "lint": "eslint .",
     "test": "vitest run"
   },

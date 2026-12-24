@@ -1,13 +1,115 @@
-﻿
-## K02 Storage implementation
+# K01の調査結果とStorage仕様
 
-- Bucket: `room-photos` (private).
-- Accepted upload types: JPEG and PNG only; the bucket and Edge Function enforce a 20,000,000-byte maximum.
-- Original object path: `{room_id}/{photo_id}.jpg` or `{room_id}/{photo_id}.png`.
-- Thumbnail path: `{room_id}/{photo_id}_thumb.jpg`; the longest edge is at most 320 pixels.
-- Browser clients upload directly with `supabase-js`. Storage policies permit authenticated room members to upload and read objects in their room.
-- `upload-photo` validates the bearer token, room membership, expiry, object path, actual image signature, and file size before inserting the photo row.
-- Thumbnail generation or upload failure does not fail registration; `thumbnail_path` is null and clients use the original image.
-- If photo-row insertion fails, the function removes the original and any uploaded thumbnail. A retry uses the same `photo_id`, uploads the original again, then calls `upload-photo` again.
-- K02 contains its own `k02_is_room_member` SQL helper so the Storage policies work before T04 lands. T04 may replace/consolidate this check later.
-- The migration depends on the base `rooms` and `room_members` tables. Apply it after the base schema migration.
+更新：2026年12月12日
+
+この文書は、K01で確認した画像形式の結果と、T01で決まったStorage・投稿仕様を分けて記録する。K01のブラウザ内検証は実投稿やStorageへの保存を検証するものではない。
+
+## K01：画像形式の調査結果
+
+### 結論
+
+結果JSONで確認できるのは、PC・ChromeのPNG 2件、iPhone・SafariのJPEG 1件とPNG 1件、Android・ChromeのJPEG 1件。**Android・ChromeのPNGは未実測**で、PC・ChromeのJPEGも記録がない。HEICはどの環境でもまだ実測していない。
+
+2026年11月26日にHEIC以外を完了扱いとする指示があったが、これは進捗上の扱いであり、JSONにない端末・形式の実測を意味しない。実測状況は次のとおり。
+
+| 環境 | JPEGの記録 | PNGの記録 | HEICの記録 |
+|---|---:|---:|---|
+| PC・Chrome | 記録なし | 2件 | 未実測 |
+| iPhone・Safari | 1件 | 1件 | 未実測 |
+| Android・Chrome | 1件 | **未実測** | 未実測 |
+
+K01で選択後のJPEG・PNGをブラウザ内に表示できた記録はある。ただし、選択前の元形式が記録されていない写真は、HEICから変換されたかどうか判断できない。K01の検証ページは写真をサーバーへ送らないため、Storageへの投稿・登録・署名URLの確認はK02で行う。
+
+### 既存の実測記録
+
+記録元は[PC](k01/k01-results.json)、[iPhone](k01/k01-results_スマホ.json)、[Android](k01/k01-results_アンドロイド.json)の結果JSON。JSON内のファイル名は匿名化済み。
+
+| 環境 | 画像 | 選択後の形式・サイズ | ブラウザ内表示 |
+|---|---|---|---|
+| PC・Chrome | PC-PNG-01 | PNG・1,597,460 bytes | 成功（1024×1536） |
+| PC・Chrome | PC-PNG-02 | PNG・106,569 bytes | 成功（256×400） |
+| iPhone・Safari | IPHONE-JPEG-01 | JPEG・8,531,708 bytes | 成功（4283×5711） |
+| iPhone・Safari | IPHONE-PNG-01 | PNG・412,408 bytes | 成功（1206×2622） |
+| Android・Chrome | ANDROID-JPEG-01 | JPEG・804,957 bytes | 成功（2712×1220） |
+
+iPhone記録の機種名は入力値「iPhone 17」。User-AgentにはiOS 18_7等があるが、設定画面で確認した端末情報ではない。Androidの機種名・設定画面でのOSバージョンも未記録。
+
+共有APIで`AbortError`が起きても、共有画面で保存に成功した可能性がある。**「中断またはキャンセル」と記録し、保存できなかったとは判断しない。保存結果は端末で手動確認する。** 過去のJSONにある共有中断の記録はこの意味で読む。
+
+### 容量の参考値
+
+以下は記録された画像だけの計算であり、100枚の保存を保証するものではない。暫定上限500,000,000 bytes、1枚20,000,000 bytesはT01のAPI・DB仕様を参照する。
+
+| 環境 | 件数 | 合計（bytes） | 平均（bytes） | 最大（bytes） | 平均を100枚に換算（bytes） |
+|---|---:|---:|---:|---:|---:|
+| PC・Chrome（PNG） | 2 | 1,704,029 | 852,014.5 | 1,597,460 | 85,201,450 |
+| iPhone・Safari（JPEG・PNG） | 2 | 8,944,116 | 4,472,058 | 8,531,708 | 447,205,800 |
+| Android・Chrome（JPEG） | 1 | 804,957 | 804,957 | 804,957 | 80,495,700 |
+
+サンプル数が少なく、端末や写真一般の傾向を示すとは限らない。AndroidのPNGを含む未実測項目を、この容量計算で補うことはできない。
+
+### 残る実機確認
+
+実機操作は斎藤さんが行い、結果JSONを更新する。
+
+1. **iPhone・Safari：** 元形式がHEICと分かる同じ写真を「写真ライブラリ」と「ファイル」から選ぶ。acceptを「形式を明示」「image/*」「JPEG・PNGのみ」「指定なし」に変えて、選択後のFile形式がすでにJPEGか記録する。
+2. **PC・Chrome、Android・Chrome：** 元形式がHEICの写真を選び、A02で使う予定の端末側JPEG変換が可能か確認する。可能な場合は変換にかかった時間、変換後の形式・サイズ・画像寸法を記録する。
+3. **Android・Chrome：** PNGを選び、選択後の形式、表示、保存後の再表示を確認する。
+4. 結果JSONではファイル名を匿名化し、個人情報を含めない。公開検証ページのURLは斎藤さんに確認する。検証終了後、誰でも開ける公開設定を解除する。
+
+### 検証ページ
+
+[検証ページ](k01/index.html)と[検証スクリプト](k01/probe.js)は、選択したファイルを端末内で調べる。写真をサーバーへ送信せず、外部ライブラリも使わない。PCではリポジトリ直下で次を実行し、`http://localhost:8000/docs/k01/`を開く。
+
+```powershell
+python -m http.server 8000 --bind 127.0.0.1
+```
+
+スマホの実機検証には斎藤さんから共有されたHTTPS URLを使う。URLを知っている人が開ける公開設定の場合は、検証完了後に非公開へ戻す。
+
+## Storage：T01で決定した仕様
+
+以下は`origin/issue/6`にある2026年11月27日のT01決定（API仕様・データベース仕様）に合わせた引き継ぎ。K01の実測結果とは区別する。
+
+- **HEIC：** A02が投稿前に端末（ブラウザ）でJPEGへ変換する。変換できない場合の画面表示・投稿可否をA02と決める。
+- **サーバーが受け付ける形式：** JPEG・PNGのみ。HEIC/HEIFは受け付けない。20MBの検査対象は端末変換後のファイル。
+- **元画像：** 受信したJPEG/PNGを`photos.storage_path`に保存する。詳細表示と保存にはこの元画像を使う。
+- **一覧画像：** サーバーが一覧用の縮小画像だけを作り、`photos.thumbnail_path`に記録する。縮小画像を作れなくても投稿登録は成功とし、`thumbnail_path`を`null`にする。一覧はその場合、元画像を使う。
+- **DBに記録するもの：** `photos`に元のファイル名や変換状態の列はない。写真の情報・列はT01のDB仕様に従い、独自の列を前提にしない。
+- **アップロード：** T01のAPI仕様では端末からsupabase-jsで非公開Storageへ直接送る。K02のIssueに残る「署名付きアップロードURLを第一候補とする」記述とは食い違うため、斎藤さんは実装前にT01担当と方式を確認し、必要なら担当者にIssue/API仕様の更新を依頼する。
+- **表示URL：** 非公開Storageの署名付きURLはA02の`usePhotos`が作る。一覧では`thumbnail_path ?? storage_path`、詳細では`storage_path`を使う。URLの期限は部屋の残り時間を超えないようにする。
+- **期限：** 期限切れ後は新しいURLの発行や操作を拒否する。ただし、すでに発行済みのURLは設定された有効時間内に使える場合がある。物理削除のタイミングはK06の自動削除仕様に従う。
+
+### 各担当への引き継ぎ
+
+| Issue・担当 | K01から共有する内容 |
+|---|---|
+| T01・志鳥さん | DBには元ファイル名・変換状態の列がない。K02の列追加はT01と相談し、既存仕様に合わせる。 |
+| A02・雨谷さん | HEICを投稿前にJPEGへ変換し、変換後ファイルを送る。対応ブラウザ、変換時間、失敗時の挙動を実機結果で確認する。 |
+| S03・佐藤さん | 一覧では縮小画像（なければ元画像）、詳細では元画像を表示する。保存も元画像を使う。A02の`usePhotos`から受け取るURL項目名を確認する。 |
+| K02・斎藤さん | サーバーはJPEG/PNGのみ受け付け、一覧用縮小画像だけを生成する。縮小画像のファイル名と長辺の画素数はK02で決める。直接アップロード方式のIssue記述もT01と揃える。 |
+| A01・雨谷さん | 保存では縮小画像ではなく元画像を使う。複数枚・ZIPはA01の仕様に従う。 |
+
+### T01への提案
+
+現時点のK01実測には、端末側でHEICをJPEGへ変換できないことを示す結果はない。HEICの実機検証が未完了なので、T01の決定を変更する根拠もまだない。上記のiPhone・PC・Androidで確認し、変換できない環境や大きな支障が見つかった場合は、結論を変えずに結果を「T01への提案」として共有し、志鳥さんと相談する。
+
+## 完了状況
+
+- [x] 検証ページと既存結果JSONを整理し、ファイル名を匿名化した。
+- [x] HEIFの静止画・連続画像の判定、共有APIの中断記録、結果ファイル名を修正した。
+- [ ] iPhone・SafariでHEICの選択時変換を確認する。
+- [ ] PC・ChromeとAndroid・Chromeで端末側HEIC→JPEG変換の可否・時間を確認する。
+- [ ] Android・ChromeでPNGを実測する。
+
+HEICとAndroid PNGの実機確認は未完了。K01の文書・検証ページの修正完了と、実機検証の完了を混同しない。
+
+## K02：Storage実装
+
+- バケットは非公開の `room-photos`。アップロードできる形式はJPEG・PNG、上限は20,000,000 bytes。
+- 元画像のパスは `{room_id}/{photo_id}.jpg` または `.png`。縮小画像は `{room_id}/{photo_id}_thumb.jpg` で、長辺は最大320px。
+- ブラウザはsupabase-jsでStorageへ直接アップロードし、その後 `upload-photo` に登録を依頼する。
+- Storageポリシーは参加者の作成・読み取りを許可し、再試行で既存パスを更新できるのはアップロードした本人に限る。
+- 同じ `photo_id`・同じユーザー・同じパスで登録済みの場合、`upload-photo` は既存の写真を返す。既存ファイルは削除しない。
+- 新規登録が失敗した場合は未登録の元画像と縮小画像を削除する。削除処理で失敗した場合はEdge Functionのログを確認して対応する。
+- エラー応答は `{ code, message }` 形式。
