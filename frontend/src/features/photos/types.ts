@@ -1,0 +1,36 @@
+import type { Tables } from '../../types/database';
+
+/** A row from the T01 photos table. Database field names stay snake_case. */
+export type PhotoRecord = Tables<'photos'>;
+
+/** A photo row with the temporary signed URL used by the album UI. */
+export type Photo = PhotoRecord & { display_url: string };
+
+export type PhotoListState = 'idle' | 'loading' | 'success' | 'error';
+
+export type PhotoApiErrorCode =
+  | 'UNAUTHENTICATED'
+  | 'NOT_MEMBER'
+  | 'FORBIDDEN'
+  | 'ROOM_NOT_FOUND'
+  | 'PHOTO_NOT_FOUND'
+  | 'ROOM_EXPIRED'
+  | 'PHOTO_LIMIT_EXCEEDED'
+  | 'STORAGE_LIMIT_EXCEEDED'
+  | 'FILE_TOO_LARGE'
+  | 'UNSUPPORTED_FORMAT'
+  | 'INTERNAL_ERROR'
+  | (string & {});
+
+export type PhotoApiError = Error & { code: PhotoApiErrorCode };
+
+export type PhotoUploadStatus = 'uploading' | 'succeeded' | 'failed';
+
+export type PhotoUploadItem = {
+  id: string;
+  /** Stable photo_id shared by Storage upload, registration, and retries. */
+  photoId: string;
+  file: File;
+  status: PhotoUploadStatus;
+  errorCode?: PhotoApiErrorCode;
+};
