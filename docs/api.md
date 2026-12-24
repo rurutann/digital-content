@@ -1,6 +1,6 @@
 # API仕様（ICHIE MVP）
 
-担当：志鳥（T01） ／ 最終更新：2026-11-20
+担当：志鳥（T01） ／ 最終更新：2026-12-24
 
 画面（フロントエンド）とサーバー（Supabase）のやり取りの約束をまとめたものです。
 テーブルの中身は [database.md](database.md) を見てください。
@@ -42,18 +42,30 @@
 
 ### 2.1 形
 
-Edge Function が失敗したときは、次の形で返します。
+Edge Function が失敗したときは、**すべての関数で**、次の形で返します（HTTPの状態コードは 2.2 の表のとおり）。
 
 ```json
 {
-  "error": {
-    "code": "ROOM_EXPIRED",
-    "message": "このルームは期限切れです"
-  }
+  "code": "ROOM_EXPIRED",
+  "message": "このルームは期限切れです"
 }
 ```
 
 - 画面の出し分けには **`code` を使ってください。** `message` は確認用で、文言が変わることがあります。
+- DB（PostgREST）やStorageのエラーも `code` と `message` を持つので、画面側は同じ読み方で扱えます。
+- 成功か失敗かは、HTTPの状態コードで判断します（supabase-js が自動で見分け、失敗なら `error` に入ります）。
+- 画面側での読み方の例：
+
+  ```ts
+  const { data, error } = await supabase.functions.invoke('upload-photo', { body })
+  if (error) {
+    // 失敗時の本文は error.context（Response）に入っている
+    const body = await error.context?.json?.().catch(() => null)
+    const code = body?.code ?? 'INTERNAL_ERROR'
+  }
+  ```
+
+- Edge Function 側では、共通の部品 `functions/_shared/errors.ts`（T03）でこの形を作ります。
 
 ### 2.2 エラーコード一覧
 
@@ -243,7 +255,7 @@ const { data, error } = await supabase.functions.invoke('upload-photo', {
 - **HEICは、①の前に端末側でJPEGへ変換してから送ります**（A02）。サーバーが受け付けるのはJPEG・PNGだけです。20MBの確認は変換後のファイルで行います。
 - ②は、**端末から supabase-js で Storage へ直接送ります。** Storageのポリシーで、参加者だけが自分の部屋のフォルダに送れるようにします（K02）。
 - 縮小画像を作れなかった場合も登録は成功させ、`thumbnail_path` を null にします（一覧では元の写真を表示）。
-- バケット名は `room-photos` です。エラー応答は `{ code, message }` 形式です。
+- バケット名は `room-photos` です。エラーの形は 2.1 のとおりです。
 
 ### 4.6 写真を削除する（delete-photo）— K04（斎藤）、A05（雨谷）
 
@@ -308,3 +320,4 @@ Cronから呼ばれる内部処理です。画面からは呼びません。
 | 日付 | 内容 |
 |---|---|
 | 2026-11-20 | 初版（T01） |
+| 2026-12-24 | 2.1 エラーの形を `{ code, message }` に統一（実装済みの upload-photo・A02 に合わせた。以前の `{ error: { code, message } }` は使わない） |
