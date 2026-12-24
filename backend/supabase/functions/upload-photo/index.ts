@@ -48,7 +48,7 @@ async function createThumbnail(bytes: Uint8Array): Promise<Uint8Array | null> {
 
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
-  if (request.method !== 'POST') return error(405, 'METHOD_NOT_ALLOWED', 'Only POST is supported')
+  if (request.method !== 'POST') return error(405, 'INTERNAL_ERROR', 'Only POST is supported')
 
   const authorization = request.headers.get('Authorization')
   if (!authorization?.startsWith('Bearer ')) {
@@ -74,10 +74,10 @@ Deno.serve(async (request) => {
     try {
       rawBody = await request.json()
     } catch {
-      return error(400, 'INVALID_REQUEST', 'Request body must be valid JSON')
+      return error(400, 'INTERNAL_ERROR', 'Request body must be valid JSON')
     }
     const input = parseUploadPhotoInput(rawBody)
-    if (!input) return error(400, 'INVALID_REQUEST', 'room_id, photo_id, or storage_path is invalid')
+    if (!input) return error(400, 'INTERNAL_ERROR', 'room_id, photo_id, or storage_path is invalid')
 
     const { data: room, error: roomError } = await admin
       .from('rooms')
@@ -109,7 +109,7 @@ Deno.serve(async (request) => {
         existingPhoto.uploader_id === authData.user.id &&
         existingPhoto.storage_path === input.storage_path
       ) return json(200, existingPhoto)
-      return error(409, 'PHOTO_ID_CONFLICT', 'Photo ID is already used')
+      return error(409, 'INTERNAL_ERROR', 'Photo ID is already used')
     }
 
     // Reject objects uploaded by another account before any cleanup can touch them.
@@ -122,13 +122,13 @@ Deno.serve(async (request) => {
       .maybeSingle()
     if (storedObjectError) return error(500, 'INTERNAL_ERROR', 'Could not check uploaded file owner')
     if (!storedObject || storedObject.owner_id !== authData.user.id) {
-      return error(403, 'UPLOAD_OWNER_MISMATCH', 'The uploaded file does not belong to this user')
+      return error(403, 'FORBIDDEN', 'The uploaded file does not belong to this user')
     }
 
     const { data: object, error: downloadError } = await admin.storage
       .from(PHOTO_BUCKET)
       .download(input.storage_path)
-    if (downloadError || !object) return error(400, 'UPLOAD_NOT_FOUND', 'Upload the image to Storage first')
+    if (downloadError || !object) return error(400, 'INTERNAL_ERROR', 'Upload the image to Storage first')
 
     const bytes = new Uint8Array(await object.arrayBuffer())
     if (bytes.length === 0) {
@@ -190,7 +190,7 @@ Deno.serve(async (request) => {
         racedPhoto.uploader_id === authData.user.id &&
         racedPhoto.storage_path === input.storage_path
       ) return json(200, racedPhoto)
-      if (racedPhoto) return error(409, 'PHOTO_ID_CONFLICT', 'Photo ID is already used')
+      if (racedPhoto) return error(409, 'INTERNAL_ERROR', 'Photo ID is already used')
 
       const paths = [input.storage_path, thumbPath]
       const { error: cleanupError } = await admin.storage.from(PHOTO_BUCKET).remove(paths)
