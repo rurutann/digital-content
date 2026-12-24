@@ -103,3 +103,13 @@ python -m http.server 8000 --bind 127.0.0.1
 - [ ] Android・ChromeでPNGを実測する。
 
 HEICとAndroid PNGの実機確認は未完了。K01の文書・検証ページの修正完了と、実機検証の完了を混同しない。
+
+## K02：Storage実装
+
+- バケットは非公開の `room-photos`。アップロードできる形式はJPEG・PNG、上限は20,000,000 bytes。
+- 元画像のパスは `{room_id}/{photo_id}.jpg` または `.png`。縮小画像は `{room_id}/{photo_id}_thumb.jpg` で、長辺は最大320px。
+- ブラウザはsupabase-jsでStorageへ直接アップロードし、その後 `upload-photo` に登録を依頼する。
+- Storageポリシーは参加者の作成・読み取りを許可し、再試行で既存パスを更新できるのはアップロードした本人に限る。
+- 同じ `photo_id`・同じユーザー・同じパスで登録済みの場合、`upload-photo` は既存の写真を返す。既存ファイルは削除しない。
+- 新規登録が失敗した場合は未登録の元画像と縮小画像を削除する。削除処理で失敗した場合はEdge Functionのログを確認して対応する。
+- エラー応答は `{ code, message }` 形式。
