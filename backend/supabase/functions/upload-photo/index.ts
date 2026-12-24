@@ -90,9 +90,9 @@ Deno.serve(async (request) => {
       return error(410, 'ROOM_EXPIRED', 'Room has expired')
     }
 
-    // Use T04's shared membership check with the caller's JWT context.
+    // Keep K02's membership helper until T04 is ready to replace it.
     const { data: membership, error: membershipError } = await userClient
-      .rpc('is_room_member', { room_id: input.room_id })
+      .rpc('k02_is_room_member', { target_room_id: input.room_id })
     if (membershipError) return error(500, 'INTERNAL_ERROR', 'Could not check room membership')
     if (!membership) return error(403, 'NOT_MEMBER', 'User is not a member of this room')
 
