@@ -90,13 +90,9 @@ Deno.serve(async (request) => {
       return error(410, 'ROOM_EXPIRED', 'Room has expired')
     }
 
-    // K02 performs this check directly so it does not depend on the later T04 helper.
-    const { data: membership, error: membershipError } = await admin
-      .from('room_members')
-      .select('user_id')
-      .eq('room_id', input.room_id)
-      .eq('user_id', authData.user.id)
-      .maybeSingle()
+    // Use T04's shared membership check with the caller's JWT context.
+    const { data: membership, error: membershipError } = await userClient
+      .rpc('is_room_member', { room_id: input.room_id })
     if (membershipError) return error(500, 'INTERNAL_ERROR', 'Could not check room membership')
     if (!membership) return error(403, 'NOT_MEMBER', 'User is not a member of this room')
 
