@@ -113,15 +113,16 @@ Deno.serve(async (request) => {
     }
 
     // Reject objects uploaded by another account before any cleanup can touch them.
-    const { data: storedObject, error: storedObjectError } = await admin
-      .schema('storage')
-      .from('objects')
-      .select('owner_id')
-      .eq('bucket_id', PHOTO_BUCKET)
-      .eq('name', input.storage_path)
-      .maybeSingle()
+    const { data: ownsUpload, error: storedObjectError } = await admin.rpc(
+      'k02_storage_object_is_owned',
+      {
+        target_bucket_id: PHOTO_BUCKET,
+        target_object_name: input.storage_path,
+        target_user_id: authData.user.id,
+      },
+    )
     if (storedObjectError) return error(500, 'INTERNAL_ERROR', 'Could not check uploaded file owner')
-    if (!storedObject || storedObject.owner_id !== authData.user.id) {
+    if (!ownsUpload) {
       return error(403, 'FORBIDDEN', 'The uploaded file does not belong to this user')
     }
 
@@ -149,6 +150,14 @@ Deno.serve(async (request) => {
     if (!input.storage_path.endsWith(expectedExtension)) {
       await admin.storage.from(PHOTO_BUCKET).remove([input.storage_path])
       return error(415, 'UNSUPPORTED_FORMAT', 'File type does not match Storage path')
+    }
+
+    // A matching signature is not enough: reject files the decoder cannot read.
+    try {
+      await Image.decode(bytes)
+    } catch {
+      await admin.storage.from(PHOTO_BUCKET).remove([input.storage_path])
+      return error(415, 'UNSUPPORTED_FORMAT', 'The image file is damaged or invalid')
     }
 
     const thumbPath = thumbnailStoragePath(input.storage_path)
