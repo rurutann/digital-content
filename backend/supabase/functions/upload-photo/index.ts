@@ -23,7 +23,7 @@ function json(status: number, body: unknown): Response {
 }
 
 function error(status: number, code: string, message: string): Response {
-  return json(status, { error: { code, message } })
+  return json(status, { code, message })
 }
 
 function getEnv(name: string): string {
@@ -100,6 +100,35 @@ Deno.serve(async (request) => {
     if (membershipError) return error(500, 'INTERNAL_ERROR', 'Could not check room membership')
     if (!membership) return error(403, 'NOT_MEMBER', 'User is not a member of this room')
 
+    // A retry after a lost response must not remove an already registered photo.
+    const { data: existingPhoto, error: existingPhotoError } = await admin
+      .from('photos')
+      .select('id, room_id, uploader_id, storage_path, thumbnail_path, mime_type, size_bytes, created_at')
+      .eq('id', input.photo_id)
+      .maybeSingle()
+    if (existingPhotoError) return error(500, 'INTERNAL_ERROR', 'Could not check existing photo')
+    if (existingPhoto) {
+      if (
+        existingPhoto.room_id === input.room_id &&
+        existingPhoto.uploader_id === authData.user.id &&
+        existingPhoto.storage_path === input.storage_path
+      ) return json(200, existingPhoto)
+      return error(409, 'PHOTO_ID_CONFLICT', 'Photo ID is already used')
+    }
+
+    // Reject objects uploaded by another account before any cleanup can touch them.
+    const { data: storedObject, error: storedObjectError } = await admin
+      .schema('storage')
+      .from('objects')
+      .select('owner_id')
+      .eq('bucket_id', PHOTO_BUCKET)
+      .eq('name', input.storage_path)
+      .maybeSingle()
+    if (storedObjectError) return error(500, 'INTERNAL_ERROR', 'Could not check uploaded file owner')
+    if (!storedObject || storedObject.owner_id !== authData.user.id) {
+      return error(403, 'UPLOAD_OWNER_MISMATCH', 'The uploaded file does not belong to this user')
+    }
+
     const { data: object, error: downloadError } = await admin.storage
       .from(PHOTO_BUCKET)
       .download(input.storage_path)
@@ -132,7 +161,7 @@ Deno.serve(async (request) => {
     if (thumbnail) {
       const { error: thumbnailError } = await admin.storage.from(PHOTO_BUCKET).upload(thumbPath, thumbnail, {
         contentType: 'image/jpeg',
-        upsert: false,
+        upsert: true,
       })
       if (!thumbnailError) thumbnailPath = thumbPath
       else console.error('Thumbnail upload failed; original will be used', thumbnailError)
@@ -154,6 +183,19 @@ Deno.serve(async (request) => {
       .single()
 
     if (insertError || !inserted) {
+      // Resolve a concurrent or retried insert before deleting anything.
+      const { data: racedPhoto } = await admin
+        .from('photos')
+        .select('id, room_id, uploader_id, storage_path, thumbnail_path, mime_type, size_bytes, created_at')
+        .eq('id', input.photo_id)
+        .maybeSingle()
+      if (
+        racedPhoto?.room_id === input.room_id &&
+        racedPhoto.uploader_id === authData.user.id &&
+        racedPhoto.storage_path === input.storage_path
+      ) return json(200, racedPhoto)
+      if (racedPhoto) return error(409, 'PHOTO_ID_CONFLICT', 'Photo ID is already used')
+
       const paths = [input.storage_path, thumbPath]
       const { error: cleanupError } = await admin.storage.from(PHOTO_BUCKET).remove(paths)
       if (cleanupError) console.error('Failed to clean up after photo registration failure', cleanupError)
