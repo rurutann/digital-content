@@ -6,6 +6,7 @@ export function usePhotos(roomId: string) {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [photosRoomId, setPhotosRoomId] = useState(roomId);
   const [state, setState] = useState<PhotoListState>('idle');
+  const [stateRoomId, setStateRoomId] = useState(roomId);
   const [error, setError] = useState<Error | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -16,6 +17,7 @@ export function usePhotos(roomId: string) {
     setPhotos([]);
     setPhotosRoomId(roomId);
     setState('loading');
+    setStateRoomId(roomId);
     setError(null);
 
     fetchPhotos(roomId)
@@ -35,9 +37,9 @@ export function usePhotos(roomId: string) {
 
   return {
     photos: photosRoomId === roomId ? photos : [],
-    state,
-    isLoading: state === 'idle' || state === 'loading',
-    error,
+    state: stateRoomId === roomId ? state : 'loading',
+    isLoading: stateRoomId !== roomId || state === 'idle' || state === 'loading',
+    error: stateRoomId === roomId ? error : null,
     reload,
   };
 }
