@@ -204,19 +204,25 @@ export async function fetchPhotos(roomId: string): Promise<Photo[]> {
   if (error) throw await readApiError(error);
   if (!records?.length) return [];
 
-  const paths = records.map((record) => record.thumbnail_path ?? record.storage_path);
-  const { data: signedUrls, error: signedUrlError } = await supabase.storage
-    .from(photoStorageBucket)
-    .createSignedUrls(paths, ttl);
-  if (signedUrlError) throw await readApiError(signedUrlError);
-  if (!signedUrls || signedUrls.length !== records.length) {
+  const displayPaths = records.map((record) => record.thumbnail_path ?? record.storage_path);
+  const originalPaths = records.map((record) => record.storage_path);
+  const bucket = supabase.storage.from(photoStorageBucket);
+  const [displayResult, originalResult] = await Promise.all([
+    bucket.createSignedUrls(displayPaths, ttl),
+    bucket.createSignedUrls(originalPaths, ttl),
+  ]);
+  if (displayResult.error) throw await readApiError(displayResult.error);
+  if (originalResult.error) throw await readApiError(originalResult.error);
+  if (!displayResult.data || displayResult.data.length !== records.length
+    || !originalResult.data || originalResult.data.length !== records.length) {
     throw apiError('INTERNAL_ERROR', errorMessages.INTERNAL_ERROR);
   }
 
   return records.map((record, index) => {
-    const signedUrl = signedUrls[index]?.signedUrl;
-    if (!signedUrl) throw apiError('INTERNAL_ERROR', errorMessages.INTERNAL_ERROR);
-    return { ...record, display_url: signedUrl };
+    const displayUrl = displayResult.data[index]?.signedUrl;
+    const originalUrl = originalResult.data[index]?.signedUrl;
+    if (!displayUrl || !originalUrl) throw apiError('INTERNAL_ERROR', errorMessages.INTERNAL_ERROR);
+    return { ...record, display_url: displayUrl, original_url: originalUrl };
   });
 }
 

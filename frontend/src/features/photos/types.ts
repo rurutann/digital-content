@@ -3,8 +3,13 @@ import type { Tables } from '../../types/database';
 /** A row from the T01 photos table. Database field names stay snake_case. */
 export type PhotoRecord = Tables<'photos'>;
 
-/** A photo row with the temporary signed URL used by the album UI. */
-export type Photo = PhotoRecord & { display_url: string };
+/** A photo row with signed URLs for the album thumbnail and full-size viewer. */
+export type Photo = PhotoRecord & {
+  /** Thumbnail URL, or the original URL when no thumbnail was generated. */
+  display_url: string;
+  /** Full-size original URL for the detail view and downloads. */
+  original_url: string;
+};
 
 export type PhotoListState = 'idle' | 'loading' | 'success' | 'error';
 
