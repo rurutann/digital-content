@@ -6,6 +6,7 @@ const maxPhotoSizeBytes = 20_000_000;
 const signedUrlMaxTtlSeconds = 3600;
 const photoStorageBucket = 'room-photos';
 let client: SupabaseClient<Database> | null = null;
+let signInPromise: Promise<void> | null = null;
 
 function apiError(code: PhotoApiErrorCode, message: string): PhotoApiError {
   return Object.assign(new Error(message), { code });
@@ -35,8 +36,15 @@ async function ensureSession(): Promise<SupabaseClient<Database>> {
   if (error) throw apiError('UNAUTHENTICATED', error.message);
   if (data.session) return supabase;
 
-  const { error: signInError } = await supabase.auth.signInAnonymously();
-  if (signInError) throw apiError('UNAUTHENTICATED', signInError.message);
+  // T03 ができたら lib/supabase.ts に置き換える。
+  if (!signInPromise) {
+    signInPromise = supabase.auth.signInAnonymously().then(({ error: signInError }) => {
+      if (signInError) throw apiError('UNAUTHENTICATED', signInError.message);
+    }).finally(() => {
+      signInPromise = null;
+    });
+  }
+  await signInPromise;
   return supabase;
 }
 
@@ -96,9 +104,15 @@ async function convertHeicToJpeg(file: File): Promise<File> {
     height = image.naturalHeight;
   }
 
+  const maxCanvasPixels = 16_000_000;
+  const scale = width * height > maxCanvasPixels
+    ? Math.sqrt(maxCanvasPixels / (width * height))
+    : 1;
+  const outputWidth = Math.max(1, Math.floor(width * scale));
+  const outputHeight = Math.max(1, Math.floor(height * scale));
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = outputWidth;
+  canvas.height = outputHeight;
   const context = canvas.getContext('2d');
   if (!context) {
     closeSource();
@@ -109,7 +123,7 @@ async function convertHeicToJpeg(file: File): Promise<File> {
   try {
     blob = await new Promise<Blob | null>((resolve, reject) => {
       try {
-        context.drawImage(source, 0, 0, width, height);
+        context.drawImage(source, 0, 0, outputWidth, outputHeight);
         canvas.toBlob(resolve, 'image/jpeg', 0.92);
       } catch (error) {
         reject(error);
@@ -181,6 +195,10 @@ const errorMessages: Record<string, string> = {
   UNSUPPORTED_FORMAT: '対応していない形式です。JPEG、PNG、HEICを選択してください。',
   INTERNAL_ERROR: '投稿に失敗しました。時間をおいて再試行してください。',
 };
+
+export function getPhotoErrorMessage(code: string): string {
+  return errorMessages[code] ?? errorMessages.INTERNAL_ERROR;
+}
 
 /** Read a room's photo rows and create signed display URLs for its participants. */
 export async function fetchPhotos(roomId: string): Promise<Photo[]> {

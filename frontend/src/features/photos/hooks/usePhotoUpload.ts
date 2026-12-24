@@ -2,6 +2,8 @@ import { useCallback, useRef, useState } from 'react';
 import { getPhotoApiErrorCode, uploadPhoto } from '../api';
 import type { PhotoUploadItem } from '../types';
 
+export const MAX_CONCURRENT_PHOTO_UPLOADS = 3;
+
 export function usePhotoUpload(roomId: string, onUploaded?: () => void) {
   const [items, setItems] = useState<PhotoUploadItem[]>([]);
   const [isUploading, setIsUploading] = useState(false);
@@ -9,16 +11,21 @@ export function usePhotoUpload(roomId: string, onUploaded?: () => void) {
 
   const runBatch = useCallback(async (batch: PhotoUploadItem[]) => {
     if (batch.length === 0) return;
-    const batchIds = new Set(batch.map((item) => item.id));
-    setItems((current) => current.map((item) => batchIds.has(item.id)
-      ? { ...item, status: 'uploading', errorCode: undefined }
-      : item));
     activeBatches.current += 1;
     setIsUploading(true);
-
+    let nextIndex = 0;
     let hasSuccess = false;
-    try {
-      await Promise.all(batch.map(async (item) => {
+
+    const worker = async () => {
+      while (true) {
+        const index = nextIndex;
+        nextIndex += 1;
+        const item = batch[index];
+        if (!item) return;
+
+        setItems((current) => current.map((entry) => entry.id === item.id
+          ? { ...entry, status: 'uploading', errorCode: undefined }
+          : entry));
         try {
           await uploadPhoto(roomId, item.file, item.photoId);
           hasSuccess = true;
@@ -30,7 +37,14 @@ export function usePhotoUpload(roomId: string, onUploaded?: () => void) {
             ? { ...entry, status: 'failed', errorCode: getPhotoApiErrorCode(error) }
             : entry));
         }
-      }));
+      }
+    };
+
+    try {
+      await Promise.all(Array.from(
+        { length: Math.min(MAX_CONCURRENT_PHOTO_UPLOADS, batch.length) },
+        () => worker(),
+      ));
     } finally {
       activeBatches.current -= 1;
       setIsUploading(activeBatches.current > 0);
@@ -43,7 +57,7 @@ export function usePhotoUpload(roomId: string, onUploaded?: () => void) {
       id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
       photoId: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
       file,
-      status: 'uploading',
+      status: 'waiting',
     }));
     setItems((current) => [...batch, ...current]);
     return runBatch(batch);

@@ -29,7 +29,7 @@ export type PhotoApiErrorCode =
 
 export type PhotoApiError = Error & { code: PhotoApiErrorCode };
 
-export type PhotoUploadStatus = 'uploading' | 'succeeded' | 'failed';
+export type PhotoUploadStatus = 'waiting' | 'uploading' | 'succeeded' | 'failed';
 
 export type PhotoUploadItem = {
   id: string;
