@@ -14,12 +14,10 @@ export type ApiErrorCode =
   | 'UNSUPPORTED_FORMAT'
   | 'INTERNAL_ERROR'
 
-/** Edge Function が失敗したときの本文 */
+/** Edge Function が失敗したときの本文（docs/api.md 2.1） */
 export type ApiErrorBody = {
-  error: {
-    code: ApiErrorCode
-    message: string
-  }
+  code: ApiErrorCode
+  message: string
 }
 
 /** 画面側で受け取るエラー。code で出し分ける */
