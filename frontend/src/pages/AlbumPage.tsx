@@ -24,7 +24,7 @@ export default function AlbumPage() {
         <Link className="button button--secondary" to={`/rooms/${encodeURIComponent(roomId)}/invite`}>招待画面へ</Link>
       </section>
 
-      <UploadPanel roomId={roomId} onUploaded={photosQuery.reload} />
+      {!isExpired && <UploadPanel roomId={roomId} onUploaded={photosQuery.reload} />}
 
       {photosQuery.isLoading ? (
         <div className="photo-state"><LoadingIndicator label="写真を読み込んでいます…" /></div>

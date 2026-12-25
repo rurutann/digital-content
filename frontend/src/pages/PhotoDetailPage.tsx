@@ -17,6 +17,7 @@ export default function PhotoDetailPage() {
 
   const albumUrl = `/rooms/${encodeURIComponent(roomId)}`
   const errorCode = photosQuery.error ? getPhotoApiErrorCode(photosQuery.error) : ''
+  const isExpired = errorCode === 'ROOM_EXPIRED'
   const photoIndex = photosQuery.photos.findIndex((photo) => photo.id === photoId)
   const photo = photoIndex >= 0 ? photosQuery.photos[photoIndex] : undefined
 
@@ -34,7 +35,7 @@ export default function PhotoDetailPage() {
         <section className="card photo-state" role="alert">
           <h1>{errorCode === 'ROOM_EXPIRED' ? 'アルバムの期限が切れました' : '写真を読み込めませんでした'}</h1>
           <p className="muted">{getPhotoErrorMessage(errorCode)}</p>
-          <button className="button button--secondary" type="button" onClick={photosQuery.reload}>もう一度読み込む</button>
+          {!isExpired && <button className="button button--secondary" type="button" onClick={photosQuery.reload}>もう一度読み込む</button>}
         </section>
       ) : !photo ? (
         <section className="card photo-state" role="status">
@@ -47,8 +48,8 @@ export default function PhotoDetailPage() {
             photo={photo}
             index={photoIndex}
             total={photosQuery.photos.length}
-            onPrevious={photoIndex > 0 ? () => navigate(`${albumUrl}/photos/${encodeURIComponent(photosQuery.photos[photoIndex - 1].id)}`) : undefined}
-            onNext={photoIndex < photosQuery.photos.length - 1 ? () => navigate(`${albumUrl}/photos/${encodeURIComponent(photosQuery.photos[photoIndex + 1].id)}`) : undefined}
+            onPrevious={photoIndex > 0 ? () => navigate(`${albumUrl}/photos/${encodeURIComponent(photosQuery.photos[photoIndex - 1].id)}`, { replace: true }) : undefined}
+            onNext={photoIndex < photosQuery.photos.length - 1 ? () => navigate(`${albumUrl}/photos/${encodeURIComponent(photosQuery.photos[photoIndex + 1].id)}`, { replace: true }) : undefined}
             onImageError={() => setImageFailedForId(photo.id)}
           />
           {imageFailedForId === photo.id && (
