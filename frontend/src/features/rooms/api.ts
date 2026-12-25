@@ -1,48 +1,83 @@
-// ルームAPI（docs/api.md 4.1・4.2）
+// ルームAPI（docs/api.md 4.1・4.2）— T03
 //
-// ※ T01の仮実装：固定の値を返します。画面（S02）を先に作るためのものです。
-//   本物（supabase.functions.invoke）への差し替えは T03 で行います。
-//   関数名・引数・戻り値・エラーは本物と同じにしてあるので、画面側の変更は不要です。
+// 関数名・引数・戻り値・エラーは T01 の仮実装と同じなので、画面側の変更は不要。
+// 失敗すると ApiError を投げる。画面の出し分けには error.code を使う。
 
+import { FunctionsHttpError } from '@supabase/supabase-js'
+import { getSupabase } from '../../lib/supabase'
+import { ensureSession } from '../auth/api'
 import { ApiError } from './types'
-import type { CreateRoomResponse, JoinRoomResponse } from './types'
+import type { ApiErrorCode, CreateRoomResponse, JoinRoomResponse } from './types'
 
-/** 仮実装で使う固定の部屋ID */
-export const MOCK_ROOM_ID = '00000000-0000-4000-8000-000000000001'
-
-/** 仮実装で「期限切れ」を確かめるための部屋ID */
-export const MOCK_EXPIRED_ROOM_ID = '00000000-0000-4000-8000-0000000000ee'
-
-const MOCK_DELAY_MS = 500
-const ROOM_LIFETIME_MS = 24 * 60 * 60 * 1000
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-function wait(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
+const KNOWN_CODES: readonly ApiErrorCode[] = [
+  'UNAUTHENTICATED',
+  'NOT_MEMBER',
+  'FORBIDDEN',
+  'ROOM_NOT_FOUND',
+  'PHOTO_NOT_FOUND',
+  'ROOM_EXPIRED',
+  'PHOTO_LIMIT_EXCEEDED',
+  'STORAGE_LIMIT_EXCEEDED',
+  'FILE_TOO_LARGE',
+  'UNSUPPORTED_FORMAT',
+  'INTERNAL_ERROR',
+]
+
+function isKnownCode(value: unknown): value is ApiErrorCode {
+  return typeof value === 'string' && (KNOWN_CODES as readonly string[]).includes(value)
 }
 
-function mockExpiresAt(): string {
-  return new Date(Date.now() + ROOM_LIFETIME_MS).toISOString()
+/** supabase.functions.invoke のエラーを ApiError に変える（docs/api.md 2.1） */
+export async function toApiError(error: unknown): Promise<ApiError> {
+  if (error instanceof FunctionsHttpError) {
+    const response = error.context as Response | undefined
+    const body: unknown = await response?.json?.().catch(() => null)
+    if (typeof body === 'object' && body !== null) {
+      const { code, message } = body as { code?: unknown; message?: unknown }
+      if (isKnownCode(code)) {
+        return new ApiError(code, typeof message === 'string' ? message : code)
+      }
+    }
+    // 関数に届く前に Supabase の入口ではじかれた（ログインの情報が壊れている・期限切れなど）
+    if (response?.status === 401) {
+      return new ApiError('UNAUTHENTICATED', 'ログインし直してください')
+    }
+  }
+  // 通信できなかった・想定外の応答だった
+  return new ApiError('INTERNAL_ERROR', error instanceof Error ? error.message : '予期しないエラーが発生しました')
 }
 
-/** 部屋を作る。作った人は参加者として登録される */
-export async function createRoom(): Promise<CreateRoomResponse> {
-  await wait(MOCK_DELAY_MS)
-  return { room_id: MOCK_ROOM_ID, expires_at: mockExpiresAt() }
+async function invokeFunction<T>(name: string, body?: Record<string, unknown>): Promise<T> {
+  try {
+    await ensureSession()
+  } catch (error) {
+    throw new ApiError('UNAUTHENTICATED', error instanceof Error ? error.message : 'ログインできませんでした')
+  }
+
+  const { data, error } = await getSupabase().functions.invoke<T>(name, { method: 'POST', body })
+  if (error) throw await toApiError(error)
+  if (data === null) throw new ApiError('INTERNAL_ERROR', 'サーバーから結果が返りませんでした')
+  return data
+}
+
+/**
+ * 部屋を作る。作った人は参加者として登録される。
+ * @throws {ApiError} UNAUTHENTICATED、INTERNAL_ERROR
+ */
+export function createRoom(): Promise<CreateRoomResponse> {
+  return invokeFunction<CreateRoomResponse>('create-room')
 }
 
 /**
  * 部屋に参加する。参加済みでも同じ結果を返す（何度呼んでもよい）。
- * @throws {ApiError} ROOM_NOT_FOUND（形がおかしいIDも含む）、ROOM_EXPIRED
+ * @throws {ApiError} UNAUTHENTICATED、ROOM_NOT_FOUND（形がおかしいIDも含む）、ROOM_EXPIRED
  */
 export async function joinRoom(roomId: string): Promise<JoinRoomResponse> {
-  await wait(MOCK_DELAY_MS)
-
+  // 形がおかしい ID は、サーバーに聞くまでもなく「部屋がない」
   if (!UUID_PATTERN.test(roomId)) {
     throw new ApiError('ROOM_NOT_FOUND', 'ルームが見つかりません')
   }
-  if (roomId === MOCK_EXPIRED_ROOM_ID) {
-    throw new ApiError('ROOM_EXPIRED', 'このルームは期限切れです')
-  }
-  return { room_id: roomId, expires_at: mockExpiresAt() }
+  return invokeFunction<JoinRoomResponse>('join-room', { room_id: roomId })
 }

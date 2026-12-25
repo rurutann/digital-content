@@ -1,6 +1,6 @@
 # 開発環境（Supabase）の使い方
 
-担当：志鳥（T02） ／ 最終更新：2026-12-24
+担当：志鳥（T02） ／ 最終更新：2026-12-25
 
 このファイルは、**ローカルのSupabaseを動かして開発する手順**と、**クラウドのSupabaseへ反映する手順**をまとめたものです。
 フロントエンドの準備（`npm run setup` など）は [README.md](../README.md) を見てください。
@@ -143,14 +143,39 @@ grant select, insert, update, delete on table public.<テーブル名> to servic
 
 ## 5. Edge Function（ローカル）
 
-`npm run db:start` で、`backend/supabase/functions/` の関数もローカルで動きます。
-呼び出し先は `http://127.0.0.1:54321/functions/v1/<関数名>` です（画面からは `supabase.functions.invoke('<関数名>')` で呼ぶ）。
-
-関数のコードを書き換えたときに、ログを見ながら確認したい場合は、次を使います。
+関数（`backend/supabase/functions/`）をローカルで動かすには、`npm run db:start` のあと、**別のターミナルで**次を実行し、開いたままにします。
 
 ```powershell
 npx supabase functions serve --workdir backend
 ```
+
+- `Serving functions on http://127.0.0.1:54321/functions/v1/<function-name>` と出たら使えます。止めるときは `Ctrl + C` を押します。
+- `npm run db:start` の最後に `Stopped services: [supabase_edge_runtime_ichie]` と出ることがあります。これは「関数はまだ動いていない」という意味なので、上のコマンドで動かしてください。
+- 呼び出し先は `http://127.0.0.1:54321/functions/v1/<関数名>` です（画面からは `supabase.functions.invoke('<関数名>')` で呼ぶ）。
+- 関数のログ（`console.error` など）は、このターミナルに表示されます。コードを保存すると、自動で読み込み直されます。
+
+### 共通の部品（`_shared/`）
+
+エラーの形・CORS・ログインの確認・参加者の確認は、`functions/_shared/` の部品を使います（T03）。使い方は各ファイルの先頭に書いてあります。
+
+| ファイル | 中身 |
+|---|---|
+| `_shared/errors.ts` | `errorResponse('ROOM_EXPIRED')`、`throw new ApiError('NOT_MEMBER')`、`toErrorResponse(error)`、`jsonResponse(200, body)` |
+| `_shared/cors.ts` | `handleCors(request)`（ブラウザの事前確認 OPTIONS に答える） |
+| `_shared/auth.ts` | `createAdminClient()`、`getUser(request, admin)`、`getActiveRoom(admin, roomId)`、`requireRoomMember(admin, roomId, userId)` |
+
+`_shared/` を変えると、すべての関数に影響します。変える前に、志鳥・斎藤に知らせてください。
+
+### 関数のテスト（Deno）
+
+関数の中の部品のテストは `tests/` にあり、Deno で動かします。Deno を入れていない場合は、[公式の手順](https://docs.deno.com/runtime/getting_started/installation/)で入れてください。
+
+```powershell
+deno test --no-check tests/
+deno check backend/supabase/functions/create-room/index.ts
+```
+
+- `--no-check` を付けるのは、リポジトリ直下の `package.json` の影響で、テストファイルの型チェックが止まるためです。関数そのものの型チェックは `deno check` で行います。
 
 ---
 
@@ -303,3 +328,4 @@ Dockerのデータ（`docker_data.vhdx`）は、中身を消しても自動で�
 |---|---|
 | 2026-12-19 | 初版（T02）。ローカル環境の手順。クラウドのプロジェクト情報、無料プランの注意点、権限（GRANT）のルール、`db push --remote` を追記 |
 | 2026-12-24 | 4人の起動確認の結果を反映（Docker Desktopの起動手順、メモリの注意、Studioの待ち時間、PowerShellで `npm.cmd` を使う場合、AIに作業してもらうときの注意） |
+| 2026-12-25 | 5章に、関数の動かし方（`functions serve` を別のターミナルで実行）、`_shared/` の部品、Deno でのテストを追記（T03） |
