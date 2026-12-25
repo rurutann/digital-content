@@ -33,7 +33,7 @@ export default function InvitePage() {
   return (
     <main className="page">
       <header className="topbar">
-        <Link className="wordmark" to="/">CHIE</Link>
+        <Link className="wordmark" to="/" aria-label="ICHIE ホーム"><img className="ichie-logo" src="/ichie-logo.png" alt="ICHIE" /></Link>
       </header>
       <section className="card invite-card">
         <p className="eyebrow">招待</p>

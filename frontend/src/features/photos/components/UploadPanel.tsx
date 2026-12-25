@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import type { ChangeEvent } from 'react';
 import { getPhotoErrorMessage } from '../api';
 import { usePhotoUpload } from '../hooks/usePhotoUpload';
@@ -9,6 +9,7 @@ type UploadPanelProps = {
 };
 
 export function UploadPanel({ roomId, onUploaded }: UploadPanelProps) {
+  const fileInput = useRef<HTMLInputElement>(null);
   const handleUploaded = useCallback(() => onUploaded?.(), [onUploaded]);
   const { items, isUploading, uploadFiles, retryFailed, clearCompleted } = usePhotoUpload(roomId, handleUploaded);
   const failedCount = items.filter((item) => item.status === 'failed').length;
@@ -22,12 +23,22 @@ export function UploadPanel({ roomId, onUploaded }: UploadPanelProps) {
   return (
     <section aria-label="写真を投稿">
       <input
+        ref={fileInput}
+        className="visually-hidden"
         type="file"
         accept="image/jpeg,image/png,image/heic,image/heif,.jpg,.jpeg,.png,.heic,.heif"
         multiple
         disabled={isUploading}
         onChange={handleChange}
       />
+      <button
+        className="button button--primary photo-add-button"
+        type="button"
+        disabled={isUploading}
+        onClick={() => fileInput.current?.click()}
+      >
+        写真を追加
+      </button>
       {isUploading && <p role="status">写真を投稿しています…</p>}
 
       {items.length > 0 && (
