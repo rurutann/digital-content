@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import { usePhotoSelection } from '../hooks/usePhotoSelection';
 
 type SelectionToolbarProps = {
@@ -15,7 +16,23 @@ export function SelectionToolbar({ photoIds, onDeleteSelected, onSaveSelected }:
     endSelection,
     selectAll,
     clearSelection,
-  } = usePhotoSelection(photoIds);
+  } = usePhotoSelection();
+  const [isActionInProgress, setIsActionInProgress] = useState(false);
+  const actionInProgress = useRef(false);
+
+  const runAction = async (action: (ids: readonly string[]) => void | Promise<void>) => {
+    if (actionInProgress.current) return;
+    actionInProgress.current = true;
+    setIsActionInProgress(true);
+    try {
+      await action([...selectedIds]);
+    } catch {
+      // エラーは呼び出し側で表示する。
+    } finally {
+      actionInProgress.current = false;
+      setIsActionInProgress(false);
+    }
+  };
 
   if (!isSelectionMode) {
     return (
@@ -24,8 +41,6 @@ export function SelectionToolbar({ photoIds, onDeleteSelected, onSaveSelected }:
       </button>
     );
   }
-
-  const selectedPhotoIds = [...selectedIds];
 
   return (
     <div role="toolbar" aria-label="写真の選択操作">
@@ -38,15 +53,15 @@ export function SelectionToolbar({ photoIds, onDeleteSelected, onSaveSelected }:
       </button>
       <button
         type="button"
-        onClick={() => { void onSaveSelected(selectedPhotoIds); }}
-        disabled={selectedCount === 0}
+        onClick={() => { void runAction(onSaveSelected); }}
+        disabled={selectedCount === 0 || isActionInProgress}
       >
         保存
       </button>
       <button
         type="button"
-        onClick={() => { void onDeleteSelected(selectedPhotoIds); }}
-        disabled={selectedCount === 0}
+        onClick={() => { void runAction(onDeleteSelected); }}
+        disabled={selectedCount === 0 || isActionInProgress}
       >
         削除
       </button>

@@ -104,6 +104,10 @@ export function PhotoSelectionProvider({ roomId, children }: PhotoSelectionProvi
   return <PhotoSelectionContext.Provider value={value}>{children}</PhotoSelectionContext.Provider>;
 }
 
+/**
+ * Pass availablePhotoIds only after a successful list load. Keep it undefined while loading
+ * or after an error so a temporary empty list does not clear the shared selection.
+ */
 export function usePhotoSelection(availablePhotoIds?: readonly string[]): PhotoSelectionContextValue {
   const selection = useContext(PhotoSelectionContext);
   const removeUnavailable = selection?.removeUnavailable;
