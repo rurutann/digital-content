@@ -1,6 +1,6 @@
 # データベース設計（ICHIE MVP）
 
-担当：志鳥（T01） ／ 最終更新：2026-12-26
+担当：志鳥（T01） ／ 最終更新：2026-12-27
 
 このファイルは、ICHIEのDB（PostgreSQL）とStorageの**データの形と決まりごと**をまとめたものです。
 API（呼び方・入出力・エラー）は [api.md](api.md) を見てください。
@@ -102,6 +102,10 @@ Storageのファイルは連動しません。**自動削除（K06）は「Stora
 - 部屋が使えるのは **`now() <= expires_at` の間**です。
 - **`now() > expires_at` になったら期限切れ**です（閉まる時刻ちょうどまでは使える）。
 - 判定はサーバーの時刻（DBの `now()`）で行います。RLS（T05）・Edge Function・自動削除（K06）で、この条件を共通で使ってください。
+- **使う関数（T05）：**
+  - RLS・Storage のポリシー：`public.is_room_member(room_id)`（参加者で、かつ期限内なら true）
+  - Edge Function：`_shared/auth.ts` の `getActiveRoom`・`requireRoomMember`・`requireOwnPhoto`。中で DB の `public.get_room_status(room_id)`（`id`・`expires_at`・`is_expired` を返す。service_role だけ実行できる）を呼びます
+  - `Date.now()` や `new Date()` で自分で期限を計算しないでください（端末・Edge Function の時計を使うことになるため）
 - **既知の制約：** 写真のファイルが物理的に消えるのは、自動削除（K06）が実行されたときです。それまでの間は、期限前に作られた表示用URLで写真が見える場合があります（[api.md](api.md) 4.4「期限切れ後の扱い」）。自動削除は短い間隔（例：5分ごと）で実行します。
 
 ### 4.2 上限（1部屋あたり）
@@ -124,7 +128,7 @@ Storageのファイルは連動しません。**自動削除（K06）は「Stora
 
 ## 5. 権限（RLS）の担当
 
-すべてのテーブルでRLSを有効にしています。端末（`authenticated`）は、**入室名簿に自分が載っている部屋の行だけ読めます**（T04、`20261226090000_add_room_member_rls.sql`）。端末からの書き込みのポリシーはわざと作っていません。
+すべてのテーブルでRLSを有効にしています。端末（`authenticated`）は、**入室名簿に自分が載っていて、期限内の部屋の行だけ読めます**（T04 `20261226090000_add_room_member_rls.sql`、T05 `20261227090000_add_room_expiry_check.sql`）。端末からの書き込みのポリシーはわざと作っていません。
 
 | テーブル | 端末から読める行 | 端末からの書き込み |
 |---|---|---|
@@ -132,11 +136,13 @@ Storageのファイルは連動しません。**自動削除（K06）は「Stora
 | room_members | 自分が参加している部屋の名簿（同じ部屋の他の人も含む） | できない |
 | photos | 自分が参加している部屋の写真 | できない |
 
-**参加判定の関数：** `public.is_room_member(room_id uuid) returns boolean`。ログイン中のユーザーが、その部屋の名簿に載っていれば true です。`authenticated` と `service_role` だけが実行できます。
+**参加判定の関数：** `public.is_room_member(room_id uuid) returns boolean`。ログイン中のユーザーが、その部屋の名簿に載っていて、部屋が期限内（`now() <= expires_at`）なら true です（T05 で期限の条件を追加）。`authenticated` と `service_role` だけが実行できます。
 
 - `security definer`（関数の中では RLS を通さずに名簿を見る）にしています。room_members のポリシーの中で room_members を読むと、ポリシーが自分自身を呼び続けるためです。
 - Storage のポリシーは今、同じ中身の `k02_is_room_member`（K02）を使っています。`is_room_member` へそろえるかは斎藤さんと相談します。
-- 期限切れの部屋を読めなくする条件は T05 で追加します。
+- 期限が切れると、参加者でも部屋・名簿・写真が読めなくなります（自動削除の前でも）。画面は `ROOM_NOT_FOUND`・`ROOM_EXPIRED` のどちらでも期限切れ画面へ移動します（api.md 2.2）。
+- 自動削除（K06）は service_role で動くので、RLS の影響を受けず、期限切れの部屋も見えます。
+- **写真の削除：** 端末から直接は消せません（T04）。delete-photo（K04）が `_shared/auth.ts` の `requireOwnPhoto` で投稿者本人かを確かめてから消します。
 
 | 内容 | 担当 |
 |---|---|
@@ -189,3 +195,4 @@ Storageのファイルは連動しません。**自動削除（K06）は「Stora
 |---|---|
 | 2026-11-20 | 初版（T01） |
 | 2026-12-26 | 5章：T04 の RLS（参加者だけ読める）と is_room_member を追記 |
+| 2026-12-27 | 4.1・5章：T05 の期限の条件（is_room_member・get_room_status）と、写真の削除の確認（requireOwnPhoto）を追記 |

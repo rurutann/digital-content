@@ -1,7 +1,7 @@
 // _shared/ の共通部品のテスト — T03
 // 実行：deno test tests/functions/shared_test.ts
 
-import { isExpired, isUuid, toIsoString } from '../../backend/supabase/functions/_shared/auth.ts'
+import { isUuid, toIsoString } from '../../backend/supabase/functions/_shared/auth.ts'
 import { corsHeaders, handleCors } from '../../backend/supabase/functions/_shared/cors.ts'
 import {
   ApiError,
@@ -87,13 +87,6 @@ Deno.test('isUuid accepts only UUID strings', () => {
   assert(!isUuid('1'), 'must reject sequential IDs')
   assert(!isUuid(undefined), 'must reject missing IDs')
   assert(!isUuid(123), 'must reject numbers')
-})
-
-Deno.test('isExpired follows api.md 1.4 (open until expires_at itself)', () => {
-  const expiresAt = '2026-11-21T04:00:00.000Z'
-  assert(!isExpired(expiresAt, new Date('2026-11-21T03:59:59.999Z')), 'before expires_at is open')
-  assert(!isExpired(expiresAt, new Date('2026-11-21T04:00:00.000Z')), 'exactly at expires_at is still open')
-  assert(isExpired(expiresAt, new Date('2026-11-21T04:00:00.001Z')), 'after expires_at is expired')
 })
 
 Deno.test('toIsoString formats DB timestamps like api.md 1.3', () => {
