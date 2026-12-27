@@ -132,10 +132,10 @@ Storageのファイルは連動しません。**自動削除（K06）は「Stora
 | room_members | 自分が参加している部屋の名簿（同じ部屋の他の人も含む） | できない |
 | photos | 自分が参加している部屋の写真 | できない |
 
-**参加判定の関数：** `public.is_room_member(room_id uuid) returns boolean`。ログイン中のユーザーが、その部屋の名簿に載っていれば true です。`authenticated` と `service_role` だけが実行できます。
+**参加判定の関数：** `public.is_room_member(room_id uuid) returns boolean`。ログイン中のユーザーが、その部屋の名簿に載っていれば true です。`authenticated` と `service_role` だけが実行できます。StorageポリシーとEdge Functionもこの関数を使います。
 
 - `security definer`（関数の中では RLS を通さずに名簿を見る）にしています。room_members のポリシーの中で room_members を読むと、ポリシーが自分自身を呼び続けるためです。
-- Storage のポリシーは今、同じ中身の `k02_is_room_member`（K02）を使っています。`is_room_member` へそろえるかは斎藤さんと相談します。
+- Storageポリシーと`upload-photo`は、T04の`is_room_member`を使います。K02の仮関数は新しいmigrationで削除します。
 - 期限切れの部屋を読めなくする条件は T05 で追加します。
 
 | 内容 | 担当 |
