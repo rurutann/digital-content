@@ -14,7 +14,7 @@ Closes #番号（K02のGitHub Issue番号に置き換える）
 ## 他の担当への影響
 
 - Storageのバケット名は `room-photos`。写真のパスと上限は、既存のAPI・DB仕様に合わせている。
-- T04のファイルは変更していない。T04が利用可能になる前に動かすため、K02 migration内に `k02_is_room_member` 関数を追加した。T04との統合方法はレビューで確認したい。
+- T04の `is_room_member` を使うよう、後続migrationでStorageポリシーと `upload-photo` を一本化した。ポリシー条件は維持し、K02の仮関数は削除する。
 - A02の画面から実APIを呼ぶ接続と、画面上での投稿確認は別途必要。
 
 ## 懸念

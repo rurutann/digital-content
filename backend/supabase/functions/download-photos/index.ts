@@ -2,12 +2,9 @@
 import { createAdminClient, getUser, requireRoomMember, toIsoString } from '../_shared/auth.ts'
 import { ApiError, jsonResponse, toErrorResponse } from '../_shared/errors.ts'
 import { handleCors } from '../_shared/cors.ts'
-import { calculateUrlTtl, createDownloadFileName, resolveRequestedPhotos, validatePhotoIds, type DownloadPhoto } from './logic.ts'
+import { calculateUrlTtl, createDownloadFileName, MAX_PHOTOS_PER_REQUEST, resolveRequestedPhotos, validatePhotoIds, type DownloadPhoto } from './logic.ts'
 
 const BUCKET = 'room-photos'
-// 雨谷さんと合意した暫定上限。A01の実機検証で問題があれば見直す。
-const MAX_PHOTOS_PER_REQUEST = 50
-
 type RequestBody = { room_id?: unknown; photo_ids?: unknown }
 type PhotoRow = DownloadPhoto
 
@@ -45,11 +42,12 @@ Deno.serve(async (request) => {
     if (signError) throw signError
     if (signed.length !== ordered.length || signed.some((item) => !item.signedUrl)) throw new ApiError('PHOTO_NOT_FOUND')
 
+    const downloadedAt = new Date()
     return jsonResponse(200, {
       items: ordered.map((photo, index) => ({
         photo_id: photo.id,
         url: signed[index].signedUrl,
-        file_name: createDownloadFileName(photo, index),
+        file_name: createDownloadFileName(photo, index, downloadedAt),
         expires_at: toIsoString(new Date(Date.now() + ttl * 1000).toISOString()),
       })),
     })

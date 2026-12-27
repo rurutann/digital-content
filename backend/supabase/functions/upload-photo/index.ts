@@ -92,7 +92,7 @@ Deno.serve(async (request) => {
 
     // Keep K02's membership helper until T04 is ready to replace it.
     const { data: membership, error: membershipError } = await userClient
-      .rpc('k02_is_room_member', { target_room_id: input.room_id })
+      .rpc('is_room_member', { target_room_id: input.room_id })
     if (membershipError) return error(500, 'INTERNAL_ERROR', 'Could not check room membership')
     if (!membership) return error(403, 'NOT_MEMBER', 'User is not a member of this room')
 
