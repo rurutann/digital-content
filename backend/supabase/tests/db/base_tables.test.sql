@@ -89,11 +89,11 @@ select is(
   '部屋を消すと写真の行も消える（on delete cascade）'
 );
 
--- 8. 端末（匿名・ログイン中のユーザー）からは、ポリシーがないので読めない
+-- 8. 端末（ログイン情報なし）からは読めない（参加者だけ読めるルールは T04 の rls_policies.test.sql で確認）
 set local role authenticated;
 select is_empty(
   'select id from public.rooms',
-  'ポリシーがないうちは、端末から rooms を読めない'
+  '名簿に載っていない端末からは rooms を読めない'
 );
 reset role;
 
