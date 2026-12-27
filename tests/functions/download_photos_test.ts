@@ -23,22 +23,23 @@ function expectApiError(run: () => unknown, code: string) {
 }
 
 const jpeg: DownloadPhoto = {
-  id: 'photo-a', room_id: 'room-a', storage_path: 'room-a/photo-a.jpg',
+  id: '11111111-1111-4111-8111-111111111111', room_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', storage_path: 'room-a/photo-a.jpg',
   mime_type: 'image/jpeg', created_at: '2026-12-01T00:00:00.000Z',
 }
 
 Deno.test('accepts 1 to 50 unique photo IDs and rejects invalid counts or duplicates', () => {
-  validatePhotoIds(['photo-a'])
-  validatePhotoIds(Array.from({ length: MAX_PHOTOS_PER_REQUEST }, (_, index) => `photo-${index}`))
+  validatePhotoIds(['11111111-1111-4111-8111-111111111111'])
+  validatePhotoIds(Array.from({ length: MAX_PHOTOS_PER_REQUEST }, (_, index) => `11111111-1111-4111-8111-${String(index).padStart(12, '0')}`))
   expectApiError(() => validatePhotoIds([]), 'PHOTO_NOT_FOUND')
   expectApiError(() => validatePhotoIds(Array.from({ length: 51 }, (_, index) => `photo-${index}`)), 'PHOTO_NOT_FOUND')
-  expectApiError(() => validatePhotoIds(['photo-a', 'photo-a']), 'PHOTO_NOT_FOUND')
+  expectApiError(() => validatePhotoIds(['11111111-1111-4111-8111-111111111111', '11111111-1111-4111-8111-111111111111']), 'PHOTO_NOT_FOUND')
+  expectApiError(() => validatePhotoIds(['abc']), 'PHOTO_NOT_FOUND')
 })
 
 Deno.test('keeps photos in the requested order and rejects missing IDs', () => {
-  const second = { ...jpeg, id: 'photo-b' }
-  const result = resolveRequestedPhotos(['photo-b', 'photo-a'], [jpeg, second])
-  assert(result[0].id === 'photo-b' && result[1].id === 'photo-a', 'request order must be preserved')
+  const second = { ...jpeg, id: '22222222-2222-4222-8222-222222222222' }
+  const result = resolveRequestedPhotos([second.id, jpeg.id], [jpeg, second])
+  assert(result[0].id === second.id && result[1].id === jpeg.id, 'request order must be preserved')
   expectApiError(() => resolveRequestedPhotos(['missing'], [jpeg]), 'PHOTO_NOT_FOUND')
 })
 

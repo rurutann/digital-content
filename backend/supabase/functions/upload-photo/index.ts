@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { Image } from 'https://deno.land/x/imagescript@1.2.15/mod.ts'
+import { requireRoomMember } from '../_shared/auth.ts'
 import {
   detectImageMime,
   MAX_PHOTO_BYTES,
@@ -79,22 +80,7 @@ Deno.serve(async (request) => {
     const input = parseUploadPhotoInput(rawBody)
     if (!input) return error(400, 'INTERNAL_ERROR', 'room_id, photo_id, or storage_path is invalid')
 
-    const { data: room, error: roomError } = await admin
-      .from('rooms')
-      .select('id, expires_at')
-      .eq('id', input.room_id)
-      .maybeSingle()
-    if (roomError) return error(500, 'INTERNAL_ERROR', 'Could not check the room')
-    if (!room) return error(404, 'ROOM_NOT_FOUND', 'Room was not found')
-    if (Date.now() > new Date(room.expires_at).getTime()) {
-      return error(410, 'ROOM_EXPIRED', 'Room has expired')
-    }
-
-    // Keep K02's membership helper until T04 is ready to replace it.
-    const { data: membership, error: membershipError } = await userClient
-      .rpc('is_room_member', { target_room_id: input.room_id })
-    if (membershipError) return error(500, 'INTERNAL_ERROR', 'Could not check room membership')
-    if (!membership) return error(403, 'NOT_MEMBER', 'User is not a member of this room')
+    const room = await requireRoomMember(admin, input.room_id, authData.user.id)
 
     // A retry after a lost response must not remove an already registered photo.
     const { data: existingPhoto, error: existingPhotoError } = await admin
