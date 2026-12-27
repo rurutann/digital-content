@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { Image } from 'https://deno.land/x/imagescript@1.2.15/mod.ts'
 import { requireRoomMember } from '../_shared/auth.ts'
+import { ApiError, ERROR_STATUS } from '../_shared/errors.ts'
 import {
   detectImageMime,
   MAX_PHOTO_BYTES,
@@ -195,6 +196,7 @@ Deno.serve(async (request) => {
 
     return json(201, inserted)
   } catch (cause) {
+    if (cause instanceof ApiError) return error(ERROR_STATUS[cause.code], cause.code, cause.message)
     console.error('upload-photo failed', cause)
     return error(500, 'INTERNAL_ERROR', 'Photo registration failed')
   }

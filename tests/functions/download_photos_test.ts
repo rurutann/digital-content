@@ -31,7 +31,7 @@ Deno.test('accepts 1 to 50 unique photo IDs and rejects invalid counts or duplic
   validatePhotoIds(['11111111-1111-4111-8111-111111111111'])
   validatePhotoIds(Array.from({ length: MAX_PHOTOS_PER_REQUEST }, (_, index) => `11111111-1111-4111-8111-${String(index).padStart(12, '0')}`))
   expectApiError(() => validatePhotoIds([]), 'PHOTO_NOT_FOUND')
-  expectApiError(() => validatePhotoIds(Array.from({ length: 51 }, (_, index) => `photo-${index}`)), 'PHOTO_NOT_FOUND')
+  expectApiError(() => validatePhotoIds(Array.from({ length: 51 }, (_, index) => `11111111-1111-4111-8111-${String(index).padStart(12, '0')}`)), 'PHOTO_NOT_FOUND')
   expectApiError(() => validatePhotoIds(['11111111-1111-4111-8111-111111111111', '11111111-1111-4111-8111-111111111111']), 'PHOTO_NOT_FOUND')
   expectApiError(() => validatePhotoIds(['abc']), 'PHOTO_NOT_FOUND')
 })
