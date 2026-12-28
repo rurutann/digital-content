@@ -1,8 +1,11 @@
 ﻿import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '../../types/database';
 import type { Photo, PhotoApiError, PhotoApiErrorCode, PhotoRecord } from './types';
+import type { DownloadSource } from './utils/download';
 
 const maxPhotoSizeBytes = 20_000_000;
+// K03's current provisional limit; update this with the API contract if it changes.
+export const MAX_PHOTOS_PER_DOWNLOAD = 50;
 const signedUrlMaxTtlSeconds = 3600;
 const photoStorageBucket = 'room-photos';
 let client: SupabaseClient<Database> | null = null;
@@ -262,6 +265,55 @@ export async function uploadPhoto(roomId: string, sourceFile: File, photoId: str
   });
   if (error) throw await readApiError(error);
   return data as PhotoRecord;
+}
+
+/** Request short-lived original-photo URLs from the K03 Edge Function. */
+export async function requestPhotoDownloadUrls(
+  roomId: string,
+  photoIds: readonly string[],
+): Promise<DownloadSource[]> {
+  if (photoIds.length === 0) {
+    throw new Error('保存する写真が選択されていません。');
+  }
+  if (photoIds.length > MAX_PHOTOS_PER_DOWNLOAD) {
+    throw apiError(
+      'PHOTO_NOT_FOUND',
+      `一度に保存できる写真は最大${MAX_PHOTOS_PER_DOWNLOAD}枚です（暫定上限）。`,
+    );
+  }
+  if (new Set(photoIds).size !== photoIds.length) {
+    throw apiError('PHOTO_NOT_FOUND', '同じ写真を重複して保存対象にできません。');
+  }
+
+  const supabase = await ensureSession();
+  const { data, error } = await supabase.functions.invoke('download-photos', {
+    body: { room_id: roomId, photo_ids: [...photoIds] },
+  });
+  if (error) throw await readApiError(error);
+
+  const items = (data as { items?: unknown } | null)?.items;
+  if (!Array.isArray(items) || items.length !== photoIds.length) {
+    throw apiError('INTERNAL_ERROR', errorMessages.INTERNAL_ERROR);
+  }
+
+  const sources: DownloadSource[] = [];
+  for (const item of items) {
+    if (typeof item !== 'object' || item === null || !('photo_id' in item)
+      || !('url' in item) || !('file_name' in item)
+      || typeof item.photo_id !== 'string' || typeof item.url !== 'string'
+      || typeof item.file_name !== 'string' || !item.url || !item.file_name) {
+      throw apiError('INTERNAL_ERROR', errorMessages.INTERNAL_ERROR);
+    }
+    sources.push({ url: item.url, fileName: item.file_name });
+  }
+
+  const returnedIds = new Set((items as Array<{ photo_id: string }>).map((item) => item.photo_id));
+  if (returnedIds.size !== photoIds.length || photoIds.some((id) => !returnedIds.has(id))) {
+    throw apiError('INTERNAL_ERROR', errorMessages.INTERNAL_ERROR);
+  }
+  const sourceById = new Map((items as Array<{ photo_id: string; url: string; file_name: string }>)
+    .map((item) => [item.photo_id, { url: item.url, fileName: item.file_name }]));
+  return photoIds.map((id) => sourceById.get(id) as DownloadSource);
 }
 
 export function getPhotoApiErrorCode(error: unknown): PhotoApiErrorCode {
