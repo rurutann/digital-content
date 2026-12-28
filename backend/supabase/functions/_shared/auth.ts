@@ -1,10 +1,12 @@
-// 認証と参加者の確認 — T03
+// 認証と参加者の確認 — T03・T05
 //
 // 使い方（例：参加者だけが使える関数）：
 //   const admin = createAdminClient()
 //   const user = await getUser(request, admin)                 // ログインしていなければ UNAUTHENTICATED
 //   const room = await requireRoomMember(admin, roomId, user.id)
 //   // ↑ 部屋がない：ROOM_NOT_FOUND ／ 期限切れ：ROOM_EXPIRED ／ 参加していない：NOT_MEMBER
+//
+// 期限の判定は DB の時計（now()）で行う（database.md 4.1）。Date.now() で自分で計算しないこと。
 //
 // どれも失敗すると ApiError を投げるので、関数の最後で toErrorResponse(error) に渡す。
 
@@ -18,6 +20,7 @@ export type Room = {
   id: string
   expires_at: string
 }
+
 
 function getEnv(name: string): string {
   const value = Deno.env.get(name)
@@ -48,11 +51,6 @@ export function toIsoString(value: string): string {
   return new Date(value).toISOString()
 }
 
-/** 期限切れかどうか（api.md 1.4：現在時刻 > expires_at なら期限切れ。時刻はサーバーのもの） */
-export function isExpired(expiresAt: string, now: Date = new Date()): boolean {
-  return now.getTime() > new Date(expiresAt).getTime()
-}
-
 /** 呼んだ人（匿名ユーザーを含む）を調べる。ログインしていなければ UNAUTHENTICATED */
 export async function getUser(request: Request, admin: SupabaseClient): Promise<User> {
   const authorization = request.headers.get('Authorization') ?? ''
@@ -67,19 +65,18 @@ export async function getUser(request: Request, admin: SupabaseClient): Promise<
 /**
  * 使える部屋を読む。
  * ID の形がおかしい・部屋がない：ROOM_NOT_FOUND ／ 期限切れ：ROOM_EXPIRED
+ * 期限の判定は DB の get_room_status（now() > expires_at）に任せる（T05）。
  */
 export async function getActiveRoom(admin: SupabaseClient, roomId: unknown): Promise<Room> {
   if (!isUuid(roomId)) throw new ApiError('ROOM_NOT_FOUND')
 
   const { data, error } = await admin
-    .from('rooms')
-    .select('id, expires_at')
-    .eq('id', roomId)
-    .maybeSingle()
+    .rpc('get_room_status', { target_room_id: roomId })
+    .maybeSingle<{ id: string; expires_at: string; is_expired: boolean }>()
   if (error) throw error
   if (!data) throw new ApiError('ROOM_NOT_FOUND')
-  if (isExpired(data.expires_at)) throw new ApiError('ROOM_EXPIRED')
-  return data
+  if (data.is_expired) throw new ApiError('ROOM_EXPIRED')
+  return { id: data.id, expires_at: data.expires_at }
 }
 
 /** その人が部屋の参加者かどうか */
