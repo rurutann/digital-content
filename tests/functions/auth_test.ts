@@ -1,4 +1,4 @@
-// _shared/auth.ts の部屋・写真の確認のテスト — T05
+// _shared/auth.ts の部屋の確認のテスト — T05
 // 実行：deno test tests/functions/auth_test.ts
 //
 // 本物の DB の代わりに、必要な呼び出しだけを持つ「にせのクライアント」を使う。
@@ -8,8 +8,6 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import {
   getActiveRoom,
-  type Photo,
-  requireOwnPhoto,
   requireRoomMember,
 } from '../../backend/supabase/functions/_shared/auth.ts'
 import { ApiError } from '../../backend/supabase/functions/_shared/errors.ts'
@@ -35,9 +33,6 @@ const MISSING_ROOM = '33333333-3333-4333-8333-333333333333'
 const ALICE = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const BOB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const OUTSIDER = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
-const ALICE_PHOTO = '44444444-4444-4444-8444-444444444444'
-const EXPIRED_PHOTO = '55555555-5555-4555-8555-555555555555'
-const MISSING_PHOTO = '66666666-6666-4666-8666-666666666666'
 
 const rooms: Record<string, { id: string; expires_at: string; is_expired: boolean }> = {
   [ACTIVE_ROOM]: { id: ACTIVE_ROOM, expires_at: '2026-11-21T04:00:00+00:00', is_expired: false },
@@ -48,15 +43,11 @@ const members = [
   { room_id: ACTIVE_ROOM, user_id: BOB },
   { room_id: EXPIRED_ROOM, user_id: ALICE },
 ]
-const photos: Photo[] = [
-  { id: ALICE_PHOTO, room_id: ACTIVE_ROOM, uploader_id: ALICE, storage_path: `${ACTIVE_ROOM}/${ALICE_PHOTO}.jpg`, thumbnail_path: null, size_bytes: 10 },
-  { id: EXPIRED_PHOTO, room_id: EXPIRED_ROOM, uploader_id: ALICE, storage_path: `${EXPIRED_ROOM}/${EXPIRED_PHOTO}.jpg`, thumbnail_path: null, size_bytes: 10 },
-]
 
 /** テスト用のにせのクライアント。rpc と from().select().eq().maybeSingle() だけを持つ */
 function fakeAdmin() {
   const calls: string[] = []
-  const tables: Record<string, Record<string, unknown>[]> = { room_members: members, photos }
+  const tables: Record<string, Record<string, unknown>[]> = { room_members: members }
   const client = {
     rpc(name: string, args: { target_room_id: string }) {
       calls.push(`rpc:${name}`)
@@ -109,32 +100,4 @@ Deno.test('requireRoomMember: member passes, outsider → NOT_MEMBER, expired �
   // 期限切れは、参加者でも ROOM_EXPIRED（NOT_MEMBER より先に判定する）
   await expectCode(requireRoomMember(admin, EXPIRED_ROOM, ALICE), 'ROOM_EXPIRED')
   await expectCode(requireRoomMember(admin, EXPIRED_ROOM, OUTSIDER), 'ROOM_EXPIRED')
-})
-
-Deno.test('requireOwnPhoto: the uploader gets the photo', async () => {
-  const { admin } = fakeAdmin()
-  const photo = await requireOwnPhoto(admin, ALICE_PHOTO, ALICE)
-  assert(photo.id === ALICE_PHOTO && photo.storage_path.endsWith('.jpg'), 'returns the photo row')
-})
-
-Deno.test("requireOwnPhoto: another member's photo → FORBIDDEN", async () => {
-  const { admin } = fakeAdmin()
-  await expectCode(requireOwnPhoto(admin, ALICE_PHOTO, BOB), 'FORBIDDEN')
-})
-
-Deno.test('requireOwnPhoto: outsider → NOT_MEMBER (does not reveal whose photo it is)', async () => {
-  const { admin } = fakeAdmin()
-  await expectCode(requireOwnPhoto(admin, ALICE_PHOTO, OUTSIDER), 'NOT_MEMBER')
-})
-
-Deno.test('requireOwnPhoto: expired room → ROOM_EXPIRED even for the uploader', async () => {
-  const { admin } = fakeAdmin()
-  await expectCode(requireOwnPhoto(admin, EXPIRED_PHOTO, ALICE), 'ROOM_EXPIRED')
-})
-
-Deno.test('requireOwnPhoto: missing or bad id → PHOTO_NOT_FOUND', async () => {
-  const { admin } = fakeAdmin()
-  await expectCode(requireOwnPhoto(admin, MISSING_PHOTO, ALICE), 'PHOTO_NOT_FOUND')
-  await expectCode(requireOwnPhoto(admin, 'not-a-uuid', ALICE), 'PHOTO_NOT_FOUND')
-  await expectCode(requireOwnPhoto(admin, undefined, ALICE), 'PHOTO_NOT_FOUND')
 })

@@ -104,7 +104,7 @@ Storageのファイルは連動しません。**自動削除（K06）は「Stora
 - 判定はサーバーの時刻（DBの `now()`）で行います。RLS（T05）・Edge Function・自動削除（K06）で、この条件を共通で使ってください。
 - **使う関数（T05）：**
   - RLS・Storage のポリシー：`public.is_room_member(room_id)`（参加者で、かつ期限内なら true）
-  - Edge Function：`_shared/auth.ts` の `getActiveRoom`・`requireRoomMember`・`requireOwnPhoto`。中で DB の `public.get_room_status(room_id)`（`id`・`expires_at`・`is_expired` を返す。service_role だけ実行できる）を呼びます
+  - Edge Function：`_shared/auth.ts` の `getActiveRoom`・`requireRoomMember`。中で DB の `public.get_room_status(room_id)`（`id`・`expires_at`・`is_expired` を返す。service_role だけ実行できる）を呼びます
   - `Date.now()` や `new Date()` で自分で期限を計算しないでください（端末・Edge Function の時計を使うことになるため）
 - **既知の制約：** 写真のファイルが物理的に消えるのは、自動削除（K06）が実行されたときです。それまでの間は、期限前に作られた表示用URLで写真が見える場合があります（[api.md](api.md) 4.4「期限切れ後の扱い」）。自動削除は短い間隔（例：5分ごと）で実行します。
 
@@ -136,13 +136,13 @@ Storageのファイルは連動しません。**自動削除（K06）は「Stora
 | room_members | 自分が参加している部屋の名簿（同じ部屋の他の人も含む） | できない |
 | photos | 自分が参加している部屋の写真 | できない |
 
-**参加判定の関数：** `public.is_room_member(room_id uuid) returns boolean`。ログイン中のユーザーが、その部屋の名簿に載っていて、部屋が期限内（`now() <= expires_at`）なら true です（T05 で期限の条件を追加）。`authenticated` と `service_role` だけが実行できます。
+**参加判定の関数：** `public.is_room_member(room_id uuid) returns boolean`。ログイン中のユーザーが、その部屋の名簿に載っていて、部屋が期限内（`now() <= expires_at`）なら true です（T05 で期限の条件を追加）。`authenticated` と `service_role` だけが実行できます。StorageポリシーとEdge Functionもこの関数を使います。
 
 - `security definer`（関数の中では RLS を通さずに名簿を見る）にしています。room_members のポリシーの中で room_members を読むと、ポリシーが自分自身を呼び続けるためです。
-- Storage のポリシーは今、同じ中身の `k02_is_room_member`（K02）を使っています。`is_room_member` へそろえるかは斎藤さんと相談します。
-- 期限が切れると、参加者でも部屋・名簿・写真が読めなくなります（自動削除の前でも）。画面は `ROOM_NOT_FOUND`・`ROOM_EXPIRED` のどちらでも期限切れ画面へ移動します（api.md 2.2）。
+- Storageポリシーと`upload-photo`は、T04の`is_room_member`を使います。K02の仮関数は K03 の migration で削除済みです。
+- 期限が切れると、参加者でも部屋・名簿・写真が読めなくなります（自動削除の前でも）。Storage の写真も同じく読めず、送れません。画面は `ROOM_NOT_FOUND`・`ROOM_EXPIRED` のどちらでも期限切れ画面へ移動します（api.md 2.2）。
 - 自動削除（K06）は service_role で動くので、RLS の影響を受けず、期限切れの部屋も見えます。
-- **写真の削除：** 端末から直接は消せません（T04）。delete-photo（K04）が `_shared/auth.ts` の `requireOwnPhoto` で投稿者本人かを確かめてから消します。
+- **写真の削除：** 端末から直接は消せません（T04）。delete-photo（K04）が、参加者か（`requireRoomMember`）と投稿者本人かを確かめてから消します。
 
 | 内容 | 担当 |
 |---|---|
@@ -195,4 +195,4 @@ Storageのファイルは連動しません。**自動削除（K06）は「Stora
 |---|---|
 | 2026-11-20 | 初版（T01） |
 | 2026-12-26 | 5章：T04 の RLS（参加者だけ読める）と is_room_member を追記 |
-| 2026-12-27 | 4.1・5章：T05 の期限の条件（is_room_member・get_room_status）と、写真の削除の確認（requireOwnPhoto）を追記 |
+| 2026-12-27 | 4.1・5章：T05 の期限の条件（is_room_member・get_room_status）と、写真の削除の確認（K04）を追記 |

@@ -8,12 +8,13 @@
 -- 登場人物：
 --   Aさん … 部屋X・Z・E の参加者。それぞれに写真を1枚ずつ投稿
 --   Bさん … 部屋X の参加者
+-- 確かめること：DB の表（rooms・room_members・photos）と Storage の写真ファイルの両方
 -- ※ テストは1つのトランザクションの中なので、now() はずっと同じ時刻になる
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(21);
+select plan(25);
 
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password,
@@ -101,7 +102,36 @@ select is(
   'Aさんの写真は、Aさんの写真のまま残っている'
 );
 
--- 4. Edge Function（service_role）から見た期限の状態
+-- 4. Storage（写真のファイル）も、期限が切れると参加者でも読めず、送れない
+insert into storage.objects (bucket_id, name, owner_id) values
+  ('room-photos', '15000000-0000-4000-8000-0000000000aa/4a500000-0000-4000-8000-00000000000a.jpg', 'a5000000-0000-4000-8000-00000000000a'),
+  ('room-photos', '25000000-0000-4000-8000-0000000000ff/4b500000-0000-4000-8000-00000000000b.jpg', 'a5000000-0000-4000-8000-00000000000a');
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub', 'a5000000-0000-4000-8000-00000000000a', true);
+select set_config('request.jwt.claims', '{"sub":"a5000000-0000-4000-8000-00000000000a","role":"authenticated","is_anonymous":true}', true);
+
+select is(
+  (select count(*)::int from storage.objects where bucket_id = 'room-photos' and name like '15000000-0000-4000-8000-0000000000aa/%'),
+  1, 'Storage：期限内の部屋Xの写真ファイルは読める'
+);
+select is(
+  (select count(*)::int from storage.objects where bucket_id = 'room-photos' and name like '25000000-0000-4000-8000-0000000000ff/%'),
+  0, 'Storage：期限切れの部屋Zの写真ファイルは、参加者でも読めない'
+);
+select lives_ok(
+  $$ insert into storage.objects (bucket_id, name, owner_id)
+     values ('room-photos', '15000000-0000-4000-8000-0000000000aa/4d500000-0000-4000-8000-00000000000d.jpg', 'a5000000-0000-4000-8000-00000000000a') $$,
+  'Storage：期限内の部屋Xには写真を送れる'
+);
+select throws_ok(
+  $$ insert into storage.objects (bucket_id, name, owner_id)
+     values ('room-photos', '25000000-0000-4000-8000-0000000000ff/4e500000-0000-4000-8000-00000000000e.jpg', 'a5000000-0000-4000-8000-00000000000a') $$,
+  '42501', null, 'Storage：期限切れの部屋Zには、参加者でも写真を送れない'
+);
+reset role;
+
+-- 5. Edge Function（service_role）から見た期限の状態
 set local role service_role;
 select is((select is_expired from public.get_room_status('25000000-0000-4000-8000-0000000000ff')), true,
   'get_room_status：部屋Zは期限切れ');

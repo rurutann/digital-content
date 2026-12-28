@@ -6,10 +6,6 @@
 //   const room = await requireRoomMember(admin, roomId, user.id)
 //   // ↑ 部屋がない：ROOM_NOT_FOUND ／ 期限切れ：ROOM_EXPIRED ／ 参加していない：NOT_MEMBER
 //
-// 使い方（例：自分の写真だけ操作できる関数。delete-photo など）：
-//   const photo = await requireOwnPhoto(admin, photoId, user.id)
-//   // ↑ 写真がない：PHOTO_NOT_FOUND ／ 期限切れ：ROOM_EXPIRED ／ 参加していない：NOT_MEMBER ／ 他人の写真：FORBIDDEN
-//
 // 期限の判定は DB の時計（now()）で行う（database.md 4.1）。Date.now() で自分で計算しないこと。
 //
 // どれも失敗すると ApiError を投げるので、関数の最後で toErrorResponse(error) に渡す。
@@ -25,15 +21,6 @@ export type Room = {
   expires_at: string
 }
 
-/** 写真の台帳の1行（削除などに必要な列） */
-export type Photo = {
-  id: string
-  room_id: string
-  uploader_id: string | null
-  storage_path: string
-  thumbnail_path: string | null
-  size_bytes: number
-}
 
 function getEnv(name: string): string {
   const value = Deno.env.get(name)
@@ -112,26 +99,4 @@ export async function requireRoomMember(admin: SupabaseClient, roomId: unknown, 
   const room = await getActiveRoom(admin, roomId)
   if (!(await isRoomMember(admin, room.id, userId))) throw new ApiError('NOT_MEMBER')
   return room
-}
-
-/**
- * 自分が投稿した写真であることを確かめ、写真を返す（T05。delete-photo などで使う）。
- * 確認の順番：写真がある → 部屋が使える・参加者である → 投稿者本人である
- * PHOTO_NOT_FOUND ／ ROOM_EXPIRED ／ NOT_MEMBER ／ FORBIDDEN のどれかで失敗する。
- * （参加していない人には、誰の写真かを教えないよう、本人かの確認は最後に行う）
- */
-export async function requireOwnPhoto(admin: SupabaseClient, photoId: unknown, userId: string): Promise<Photo> {
-  if (!isUuid(photoId)) throw new ApiError('PHOTO_NOT_FOUND')
-
-  const { data, error } = await admin
-    .from('photos')
-    .select('id, room_id, uploader_id, storage_path, thumbnail_path, size_bytes')
-    .eq('id', photoId)
-    .maybeSingle<Photo>()
-  if (error) throw error
-  if (!data) throw new ApiError('PHOTO_NOT_FOUND')
-
-  await requireRoomMember(admin, data.room_id, userId)
-  if (data.uploader_id !== userId) throw new ApiError('FORBIDDEN')
-  return data
 }

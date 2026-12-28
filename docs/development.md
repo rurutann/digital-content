@@ -162,7 +162,7 @@ npx supabase functions serve --workdir backend
 |---|---|
 | `_shared/errors.ts` | `errorResponse('ROOM_EXPIRED')`、`throw new ApiError('NOT_MEMBER')`、`toErrorResponse(error)`、`jsonResponse(200, body)` |
 | `_shared/cors.ts` | `handleCors(request)`（ブラウザの事前確認 OPTIONS に答える） |
-| `_shared/auth.ts` | `createAdminClient()`、`getUser(request, admin)`、`getActiveRoom(admin, roomId)`、`requireRoomMember(admin, roomId, userId)`、`requireOwnPhoto(admin, photoId, userId)`（T05。期限の判定は DB の時計で行う） |
+| `_shared/auth.ts` | `createAdminClient()`、`getUser(request, admin)`、`getActiveRoom(admin, roomId)`、`requireRoomMember(admin, roomId, userId)`（T05 から、期限の判定は DB の時計で行う） |
 
 `_shared/` を変えると、すべての関数に影響します。変える前に、志鳥・斎藤に知らせてください。
 
@@ -329,4 +329,4 @@ Dockerのデータ（`docker_data.vhdx`）は、中身を消しても自動で�
 | 2026-12-19 | 初版（T02）。ローカル環境の手順。クラウドのプロジェクト情報、無料プランの注意点、権限（GRANT）のルール、`db push --remote` を追記 |
 | 2026-12-24 | 4人の起動確認の結果を反映（Docker Desktopの起動手順、メモリの注意、Studioの待ち時間、PowerShellで `npm.cmd` を使う場合、AIに作業してもらうときの注意） |
 | 2026-12-25 | 5章に、関数の動かし方（`functions serve` を別のターミナルで実行）、`_shared/` の部品、Deno でのテストを追記（T03） |
-| 2026-12-27 | 5章の `_shared/auth.ts` に `requireOwnPhoto` を追記（T05） |
+| 2026-12-27 | 5章の `_shared/auth.ts` に、期限の判定を DB の時計で行うことを追記（T05） |

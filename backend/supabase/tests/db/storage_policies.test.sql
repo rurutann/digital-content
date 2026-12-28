@@ -21,7 +21,7 @@ values ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaa
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true);
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","role":"authenticated"}', true);
-select ok(public.k02_is_room_member('cccccccc-cccc-4ccc-8ccc-cccccccccccc'), 'room member passes the K02 membership check');
+select ok(public.is_room_member('cccccccc-cccc-4ccc-8ccc-cccccccccccc'), 'room member passes the shared membership check');
 
 select lives_ok(
   $$insert into storage.objects (bucket_id, name, owner_id)
@@ -39,7 +39,7 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', true);
 select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","role":"authenticated"}', true);
-select ok(not public.k02_is_room_member('cccccccc-cccc-4ccc-8ccc-cccccccccccc'), 'non-member fails the K02 membership check');
+select ok(not public.is_room_member('cccccccc-cccc-4ccc-8ccc-cccccccccccc'), 'non-member fails the shared membership check');
 select is(
   (select count(*)::int from storage.objects
     where bucket_id = 'room-photos'
