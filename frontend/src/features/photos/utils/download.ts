@@ -71,6 +71,21 @@ export async function prepareFiles(
         if (response.status === 401 || response.status === 403) {
           throw new ExpiredPhotoDownloadUrlError(fileName);
         }
+        if (response.status === 400) {
+          let body: unknown;
+          try {
+            body = await response.json();
+          } catch {
+            body = undefined;
+          }
+          if (
+            typeof body === 'object' &&
+            body !== null &&
+            (('error' in body && body.error === 'InvalidJWT') || ('code' in body && body.code === 'InvalidJWT'))
+          ) {
+            throw new ExpiredPhotoDownloadUrlError(fileName);
+          }
+        }
         if (!response.ok) {
           throw new Error(`${fileName} を取得できませんでした (HTTP ${response.status})。`);
         }
@@ -199,13 +214,8 @@ async function createStoredZip(files: File[]): Promise<Blob> {
   endView.setUint16(10, files.length, true);
   endView.setUint32(12, centralSize, true);
   endView.setUint32(16, localOffset, true);
-  const archive = new Uint8Array(localOffset + centralSize + end.length);
-  let archiveOffset = 0;
-  for (const part of [...localParts, ...centralParts, end]) {
-    archive.set(part, archiveOffset);
-    archiveOffset += part.length;
-  }
-  return new Blob([archive.buffer as ArrayBuffer], { type: 'application/zip' });
+  const parts = [...localParts, ...centralParts, end].map((part) => part.buffer as ArrayBuffer);
+  return new Blob(parts, { type: 'application/zip' });
 }
 
 /**

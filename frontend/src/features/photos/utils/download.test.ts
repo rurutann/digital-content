@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  ExpiredPhotoDownloadUrlError,
   MAX_CONCURRENT_DOWNLOAD_FETCHES,
   prepareFiles,
   savePreparedFiles,
@@ -39,6 +40,46 @@ describe('photo download utilities', () => {
     expect(files.map((file) => file.name)).toEqual(sources(8).map((source) => source.fileName));
     expect(maxActive).toBeLessThanOrEqual(MAX_CONCURRENT_DOWNLOAD_FETCHES);
     expect(completed).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+
+  it('treats a 400 InvalidJWT response as an expired signed URL', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: false,
+      status: 400,
+      json: async () => ({
+        statusCode: '400',
+        error: 'InvalidJWT',
+        message: '"exp" claim timestamp check failed',
+      }),
+    }) as unknown as Response));
+
+    await expect(prepareFiles(sources(1))).rejects.toBeInstanceOf(ExpiredPhotoDownloadUrlError);
+  });
+
+  it('keeps other 400 responses as ordinary download errors', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: false,
+      status: 400,
+      json: async () => ({ error: 'BadRequest', code: 'InvalidInput' }),
+    }) as Response));
+
+    await expect(prepareFiles(sources(1))).rejects.toMatchObject({
+      name: 'Error',
+      message: expect.stringContaining('HTTP 400'),
+    });
+  });
+
+  it('keeps an unreadable 400 response as an ordinary HTTP error', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: false,
+      status: 400,
+      json: async () => { throw new SyntaxError('Invalid JSON'); },
+    }) as unknown as Response));
+
+    await expect(prepareFiles(sources(1))).rejects.toMatchObject({
+      name: 'Error',
+      message: expect.stringContaining('HTTP 400'),
+    });
   });
 
   it('returns cancellation when the user dismisses the share sheet', async () => {
