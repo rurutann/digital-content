@@ -13,16 +13,13 @@ import type { Database } from '../types/database'
 
 let client: SupabaseClient<Database> | null = null
 
-function readEnv(name: string): string | undefined {
-  const meta = import.meta as ImportMeta & { env: Record<string, string | undefined> }
-  return meta.env[name]
-}
-
 export function getSupabase(): SupabaseClient<Database> {
   if (client) return client
 
-  const url = readEnv('VITE_SUPABASE_URL')
-  const key = readEnv('VITE_SUPABASE_ANON_KEY')
+  // Vite は「import.meta.env.〇〇」とそのまま書いた部分だけに .env.local の値を入れる。
+  // 変数を経由して読むと値が入らないので、必ずこの形で書く。
+  const url = import.meta.env.VITE_SUPABASE_URL
+  const key = import.meta.env.VITE_SUPABASE_ANON_KEY
   if (!url || !key) {
     throw new Error(
       'Supabaseの接続設定がありません。frontend/.env.local に VITE_SUPABASE_URL と VITE_SUPABASE_ANON_KEY を設定してください。',
