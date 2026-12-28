@@ -1,23 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { getSession, invoke } = vi.hoisted(() => ({
-  getSession: vi.fn(),
+const { ensureSession, invoke } = vi.hoisted(() => ({
+  ensureSession: vi.fn(),
   invoke: vi.fn(),
 }));
 
-vi.mock('@supabase/supabase-js', () => ({
-  createClient: () => ({
-    auth: { getSession },
-    functions: { invoke },
-  }),
+vi.mock('../../lib/supabase', () => ({
+  getSupabase: () => ({ functions: { invoke } }),
+}));
+
+vi.mock('../auth/api', () => ({
+  ensureSession,
 }));
 
 import { MAX_PHOTOS_PER_DOWNLOAD, requestPhotoDownloadUrls } from './api';
 
 beforeEach(() => {
-  vi.stubEnv('VITE_SUPABASE_URL', 'https://example.supabase.co');
-  vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'test-anon-key');
-  getSession.mockReset().mockResolvedValue({ data: { session: {} }, error: null });
+  ensureSession.mockReset().mockResolvedValue('user-1');
   invoke.mockReset();
 });
 

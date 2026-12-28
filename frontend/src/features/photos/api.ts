@@ -165,14 +165,18 @@ export function getPhotoErrorMessage(code: string): string {
   return errorMessages[code] ?? errorMessages.INTERNAL_ERROR;
 }
 
-/** Read a room's photo rows and create signed display URLs for its participants. */
-export async function fetchPhotos(roomId: string): Promise<Photo[]> {
+async function getSignedInClient() {
   try {
     await ensureSession();
   } catch (error) {
     throw apiError('UNAUTHENTICATED', error instanceof Error ? error.message : errorMessages.UNAUTHENTICATED);
   }
-  const supabase = getSupabase();
+  return getSupabase();
+}
+
+/** Read a room's photo rows and create signed display URLs for its participants. */
+export async function fetchPhotos(roomId: string): Promise<Photo[]> {
+  const supabase = await getSignedInClient();
   const { data: room, error: roomError } = await supabase
     .from('rooms')
     .select('expires_at')
@@ -217,12 +221,7 @@ export async function fetchPhotos(roomId: string): Promise<Photo[]> {
 /** Upload directly to private Storage, then register the file with upload-photo. */
 export async function uploadPhoto(roomId: string, sourceFile: File, photoId: string): Promise<PhotoRecord> {
   const file = await preparePhotoFile(sourceFile);
-  try {
-    await ensureSession();
-  } catch (error) {
-    throw apiError('UNAUTHENTICATED', error instanceof Error ? error.message : errorMessages.UNAUTHENTICATED);
-  }
-  const supabase = getSupabase();
+  const supabase = await getSignedInClient();
   const extension = file.type === 'image/png' ? 'png' : 'jpg';
   const storagePath = `${roomId}/${photoId}.${extension}`;
 
@@ -257,7 +256,7 @@ export async function requestPhotoDownloadUrls(
     throw apiError('PHOTO_NOT_FOUND', '同じ写真を重複して保存対象にできません。');
   }
 
-  const supabase = await ensureSession();
+  const supabase = await getSignedInClient();
   const { data, error } = await supabase.functions.invoke('download-photos', {
     body: { room_id: roomId, photo_ids: [...photoIds] },
   });
