@@ -83,7 +83,17 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            [_ in never]: never
+            "get_room_status":
+{ Args: { "target_room_id": string }; Returns: {
+              "expires_at": string,"id": string,"is_expired": boolean
+            }[]
+                           },
+"is_room_member":
+{ Args: { "target_room_id": string }; Returns: boolean
+                           },
+"k02_storage_object_is_owned":
+{ Args: { "target_bucket_id": string,"target_object_name": string,"target_user_id": string }; Returns: boolean
+                           }
           }
           Enums: {
             [_ in never]: never
