@@ -3,11 +3,15 @@ import LoadingIndicator from '../components/LoadingIndicator'
 import { PhotoGrid } from '../features/photos/components/PhotoGrid'
 import { UploadPanel } from '../features/photos/components/UploadPanel'
 import { getPhotoApiErrorCode, getPhotoErrorMessage } from '../features/photos/api'
+import { SelectionToolbar } from '../features/photos/components/SelectionToolbar'
+import { usePhotoSelection } from '../features/photos/hooks/usePhotoSelection'
 import { usePhotos } from '../features/photos/hooks/usePhotos'
 
 export default function AlbumPage() {
   const { roomId } = useParams()
   const photosQuery = usePhotos(roomId ?? '')
+  const photoIds = photosQuery.state === 'success' ? photosQuery.photos.map((photo) => photo.id) : undefined
+  const selection = usePhotoSelection(photoIds)
 
   if (!roomId) {
     return <main className="page"><section className="card photo-state"><h1>アルバムを開けません</h1><p className="muted">URLを確認して、もう一度開いてください。</p><Link className="button button--secondary" to="/">トップへ戻る</Link></section></main>
@@ -40,7 +44,17 @@ export default function AlbumPage() {
           <p className="muted">写真を投稿すると、ここに表示されます。</p>
         </section>
       ) : (
-        <PhotoGrid photos={photosQuery.photos} roomId={roomId} />
+        <>
+          {photosQuery.photos.length > 0 && <SelectionToolbar roomId={roomId} photoIds={photoIds ?? []} />}
+          <PhotoGrid
+            photos={photosQuery.photos}
+            roomId={roomId}
+            selectedIds={selection.selectedIds}
+            isSelecting={selection.isSelectionMode}
+            onToggleSelect={selection.togglePhoto}
+            onLongPress={(photoId) => selection.startSelection(photoId)}
+          />
+        </>
       )}
     </main>
   )
