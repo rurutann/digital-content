@@ -65,6 +65,22 @@ h1 { margin-bottom: 12px; font-size: clamp(24px, 6vw, 34px); letter-spacing: -.0
 .photo-viewer { margin: 0 auto; text-align: center; }
 .photo-viewer__frame { position: relative; display: grid; min-height: min(68vh, 720px); place-items: center; overflow: hidden; border-radius: 20px; background: #20231f; }
 .photo-viewer__image { display: block; max-width: 100%; max-height: min(68vh, 720px); object-fit: contain; }
+.photo-viewer__select { position: absolute; top: 12px; right: 12px; display: grid; width: 38px; height: 38px; place-items: center; border: 2px solid white; border-radius: 50%; background: #17201799; color: white; font-weight: 800; cursor: pointer; }
+.photo-viewer__select--selected { background: var(--green); }
+.photo-grid__link { position: relative; touch-action: pan-y; }
+.photo-grid__item--selected .photo-grid__link { outline: 3px solid var(--green); outline-offset: 2px; }
+.photo-grid__check { position: absolute; top: 8px; right: 8px; display: grid; width: 28px; height: 28px; place-items: center; border: 2px solid white; border-radius: 50%; background: #25292388; color: white; font-size: 16px; font-weight: 800; }
+.photo-grid__item--selected .photo-grid__check { background: var(--green); }
+.selection-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }
+.selection-toolbar--idle { padding: 0; border: 0; background: transparent; }
+.selection-toolbar button:not(.button) { min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: white; color: var(--ink); cursor: pointer; }
+.selection-toolbar button:disabled { opacity: .45; cursor: not-allowed; }
+.selection-toolbar__count { margin-right: auto; font-weight: 700; }
+.selection-toolbar__save { min-height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--green); color: white; font-weight: 700; cursor: pointer; }
+.photo-detail__save-actions { display: flex; justify-content: center; margin: 16px 0; }
+.photo-state--notice { padding: 12px; color: var(--green); }
+.download-progress__track { height: 8px; margin: 10px 0 20px; overflow: hidden; border-radius: 99px; background: #e8e9e2; }
+.download-progress__track span { display: block; height: 100%; border-radius: inherit; background: var(--green); transition: width .2s ease; }
 .photo-viewer__nav { position: absolute; z-index: 1; top: 50%; display: grid; width: 44px; height: 44px; place-items: center; transform: translateY(-50%); border: 0; border-radius: 50%; background: #ffffffdd; color: var(--ink); font-size: 32px; line-height: 1; cursor: pointer; }
 .photo-viewer__nav--previous { left: 12px; }
 .photo-viewer__nav--next { right: 12px; }
