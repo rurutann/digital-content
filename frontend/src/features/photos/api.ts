@@ -1,51 +1,13 @@
-﻿import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { Database } from '../../types/database';
+﻿import { ensureSession } from '../auth/api';
+import { getSupabase } from '../../lib/supabase';
 import type { Photo, PhotoApiError, PhotoApiErrorCode, PhotoRecord } from './types';
 
 const maxPhotoSizeBytes = 20_000_000;
 const signedUrlMaxTtlSeconds = 3600;
 const photoStorageBucket = 'room-photos';
-let client: SupabaseClient<Database> | null = null;
-let signInPromise: Promise<void> | null = null;
 
 function apiError(code: PhotoApiErrorCode, message: string): PhotoApiError {
   return Object.assign(new Error(message), { code });
-}
-
-function getEnv(name: string): string | undefined {
-  const runtime = import.meta as ImportMeta & { env: Record<string, string | undefined> };
-  return runtime.env[name];
-}
-
-function getClient(): SupabaseClient<Database> {
-  if (client) return client;
-
-  const url = getEnv('VITE_SUPABASE_URL');
-  const key = getEnv('VITE_SUPABASE_ANON_KEY');
-  if (!url || !key) {
-    throw apiError('INTERNAL_ERROR', 'Supabaseの接続設定がありません。');
-  }
-
-  client = createClient<Database>(url, key);
-  return client;
-}
-
-async function ensureSession(): Promise<SupabaseClient<Database>> {
-  const supabase = getClient();
-  const { data, error } = await supabase.auth.getSession();
-  if (error) throw apiError('UNAUTHENTICATED', error.message);
-  if (data.session) return supabase;
-
-  // T03 ができたら lib/supabase.ts に置き換える。
-  if (!signInPromise) {
-    signInPromise = supabase.auth.signInAnonymously().then(({ error: signInError }) => {
-      if (signInError) throw apiError('UNAUTHENTICATED', signInError.message);
-    }).finally(() => {
-      signInPromise = null;
-    });
-  }
-  await signInPromise;
-  return supabase;
 }
 
 function fileExtension(file: File): string {
@@ -202,7 +164,12 @@ export function getPhotoErrorMessage(code: string): string {
 
 /** Read a room's photo rows and create signed display URLs for its participants. */
 export async function fetchPhotos(roomId: string): Promise<Photo[]> {
-  const supabase = await ensureSession();
+  try {
+    await ensureSession();
+  } catch (error) {
+    throw apiError('UNAUTHENTICATED', error instanceof Error ? error.message : errorMessages.UNAUTHENTICATED);
+  }
+  const supabase = getSupabase();
   const { data: room, error: roomError } = await supabase
     .from('rooms')
     .select('expires_at')
@@ -247,7 +214,12 @@ export async function fetchPhotos(roomId: string): Promise<Photo[]> {
 /** Upload directly to private Storage, then register the file with upload-photo. */
 export async function uploadPhoto(roomId: string, sourceFile: File, photoId: string): Promise<PhotoRecord> {
   const file = await preparePhotoFile(sourceFile);
-  const supabase = await ensureSession();
+  try {
+    await ensureSession();
+  } catch (error) {
+    throw apiError('UNAUTHENTICATED', error instanceof Error ? error.message : errorMessages.UNAUTHENTICATED);
+  }
+  const supabase = getSupabase();
   const extension = file.type === 'image/png' ? 'png' : 'jpg';
   const storagePath = `${roomId}/${photoId}.${extension}`;
 
