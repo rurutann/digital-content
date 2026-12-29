@@ -1,9 +1,10 @@
 ﻿import { ensureSession } from '../auth/api';
 import { getSupabase } from '../../lib/supabase';
-import type { DownloadSource } from './utils/download';
 import type { Photo, PhotoApiError, PhotoApiErrorCode, PhotoRecord } from './types';
+import type { DownloadSource } from './utils/download';
 
 const maxPhotoSizeBytes = 20_000_000;
+// K03's current provisional limit; update this with the API contract if it changes.
 export const MAX_PHOTOS_PER_DOWNLOAD = 50;
 const signedUrlMaxTtlSeconds = 3600;
 const photoStorageBucket = 'room-photos';
@@ -164,14 +165,18 @@ export function getPhotoErrorMessage(code: string): string {
   return errorMessages[code] ?? errorMessages.INTERNAL_ERROR;
 }
 
-/** Read a room's photo rows and create signed display URLs for its participants. */
-export async function fetchPhotos(roomId: string): Promise<Photo[]> {
+async function getSignedInClient() {
   try {
     await ensureSession();
   } catch (error) {
     throw apiError('UNAUTHENTICATED', error instanceof Error ? error.message : errorMessages.UNAUTHENTICATED);
   }
-  const supabase = getSupabase();
+  return getSupabase();
+}
+
+/** Read a room's photo rows and create signed display URLs for its participants. */
+export async function fetchPhotos(roomId: string): Promise<Photo[]> {
+  const supabase = await getSignedInClient();
   const { data: room, error: roomError } = await supabase
     .from('rooms')
     .select('expires_at')
@@ -216,12 +221,7 @@ export async function fetchPhotos(roomId: string): Promise<Photo[]> {
 /** Upload directly to private Storage, then register the file with upload-photo. */
 export async function uploadPhoto(roomId: string, sourceFile: File, photoId: string): Promise<PhotoRecord> {
   const file = await preparePhotoFile(sourceFile);
-  try {
-    await ensureSession();
-  } catch (error) {
-    throw apiError('UNAUTHENTICATED', error instanceof Error ? error.message : errorMessages.UNAUTHENTICATED);
-  }
-  const supabase = getSupabase();
+  const supabase = await getSignedInClient();
   const extension = file.type === 'image/png' ? 'png' : 'jpg';
   const storagePath = `${roomId}/${photoId}.${extension}`;
 
@@ -238,25 +238,26 @@ export async function uploadPhoto(roomId: string, sourceFile: File, photoId: str
   return data as PhotoRecord;
 }
 
-/** Request short-lived original-photo URLs from the download-photos Edge Function. */
+/** Request short-lived original-photo URLs from the K03 Edge Function. */
 export async function requestPhotoDownloadUrls(
   roomId: string,
   photoIds: readonly string[],
 ): Promise<DownloadSource[]> {
-  if (photoIds.length === 0) throw new Error('保存する写真が選択されていません。');
+  if (photoIds.length === 0) {
+    throw new Error('保存する写真が選択されていません。');
+  }
   if (photoIds.length > MAX_PHOTOS_PER_DOWNLOAD) {
-    throw apiError('PHOTO_NOT_FOUND', `一度に保存できる写真は最大${MAX_PHOTOS_PER_DOWNLOAD}枚です。`);
+    throw apiError(
+      'PHOTO_NOT_FOUND',
+      `一度に保存できる写真は最大${MAX_PHOTOS_PER_DOWNLOAD}枚です（暫定上限）。`,
+    );
   }
   if (new Set(photoIds).size !== photoIds.length) {
     throw apiError('PHOTO_NOT_FOUND', '同じ写真を重複して保存対象にできません。');
   }
 
-  try {
-    await ensureSession();
-  } catch (error) {
-    throw apiError('UNAUTHENTICATED', error instanceof Error ? error.message : errorMessages.UNAUTHENTICATED);
-  }
-  const { data, error } = await getSupabase().functions.invoke('download-photos', {
+  const supabase = await getSignedInClient();
+  const { data, error } = await supabase.functions.invoke('download-photos', {
     body: { room_id: roomId, photo_ids: [...photoIds] },
   });
   if (error) throw await readApiError(error);
@@ -266,7 +267,7 @@ export async function requestPhotoDownloadUrls(
     throw apiError('INTERNAL_ERROR', errorMessages.INTERNAL_ERROR);
   }
 
-  const itemById = new Map<string, DownloadSource>();
+  const sources: DownloadSource[] = [];
   for (const item of items) {
     if (typeof item !== 'object' || item === null || !('photo_id' in item)
       || !('url' in item) || !('file_name' in item)
@@ -274,13 +275,16 @@ export async function requestPhotoDownloadUrls(
       || typeof item.file_name !== 'string' || !item.url || !item.file_name) {
       throw apiError('INTERNAL_ERROR', errorMessages.INTERNAL_ERROR);
     }
-    itemById.set(item.photo_id, { url: item.url, fileName: item.file_name });
+    sources.push({ url: item.url, fileName: item.file_name });
   }
 
-  if (itemById.size !== photoIds.length || photoIds.some((id) => !itemById.has(id))) {
+  const returnedIds = new Set((items as Array<{ photo_id: string }>).map((item) => item.photo_id));
+  if (returnedIds.size !== photoIds.length || photoIds.some((id) => !returnedIds.has(id))) {
     throw apiError('INTERNAL_ERROR', errorMessages.INTERNAL_ERROR);
   }
-  return photoIds.map((id) => itemById.get(id)!);
+  const sourceById = new Map((items as Array<{ photo_id: string; url: string; file_name: string }>)
+    .map((item) => [item.photo_id, { url: item.url, fileName: item.file_name }]));
+  return photoIds.map((id) => sourceById.get(id) as DownloadSource);
 }
 
 export function getPhotoApiErrorCode(error: unknown): PhotoApiErrorCode {
