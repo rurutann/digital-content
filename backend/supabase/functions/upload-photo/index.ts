@@ -159,20 +159,15 @@ Deno.serve(async (request) => {
       else console.error('Thumbnail upload failed; original will be used', thumbnailError)
     }
 
-    const photo = {
-      id: input.photo_id,
-      room_id: input.room_id,
-      uploader_id: authData.user.id,
-      storage_path: input.storage_path,
-      thumbnail_path: thumbnailPath,
-      mime_type: mimeType,
-      size_bytes: bytes.length,
-    }
-    const { data: inserted, error: insertError } = await admin
-      .from('photos')
-      .insert(photo)
-      .select('id, room_id, uploader_id, storage_path, thumbnail_path, mime_type, size_bytes, created_at')
-      .single()
+    const { data: inserted, error: insertError } = await admin.rpc('register_photo_and_update_counters', {
+      target_photo_id: input.photo_id,
+      target_room_id: input.room_id,
+      target_uploader_id: authData.user.id,
+      target_storage_path: input.storage_path,
+      target_thumbnail_path: thumbnailPath,
+      target_mime_type: mimeType,
+      target_size_bytes: bytes.length,
+    })
 
     if (insertError || !inserted) {
       // Resolve a concurrent or retried insert before deleting anything.
