@@ -169,6 +169,19 @@ Deno.serve(async (request) => {
       target_size_bytes: bytes.length,
     })
     if (registrationError || !registration || typeof registration !== 'object') {
+      // Resolve a concurrent or retried insert before deleting anything.
+      const { data: racedPhoto } = await admin
+        .from('photos')
+        .select('id, room_id, uploader_id, storage_path, thumbnail_path, mime_type, size_bytes, created_at')
+        .eq('id', input.photo_id)
+        .maybeSingle()
+      if (
+        racedPhoto?.room_id === input.room_id &&
+        racedPhoto.uploader_id === authData.user.id &&
+        racedPhoto.storage_path === input.storage_path
+      ) return json(200, racedPhoto)
+      if (racedPhoto) return error(409, 'INTERNAL_ERROR', 'Photo ID is already used')
+
       const { error: cleanupError } = await admin.storage.from(PHOTO_BUCKET).remove([input.storage_path, thumbPath])
       if (cleanupError) console.error('Failed to clean up after photo registration failure', cleanupError)
       return error(500, 'INTERNAL_ERROR', 'Photo registration failed; upload the file again to retry')
