@@ -24,8 +24,8 @@ function json(status: number, body: unknown): Response {
   })
 }
 
-function error(status: number, code: string, message: string): Response {
-  return json(status, { code, message })
+function error(status: number, code: string, message: string, extra: Record<string, unknown> = {}): Response {
+  return json(status, { code, message, ...extra })
 }
 
 function getEnv(name: string): string {
@@ -159,42 +159,40 @@ Deno.serve(async (request) => {
       else console.error('Thumbnail upload failed; original will be used', thumbnailError)
     }
 
-    const photo = {
-      id: input.photo_id,
-      room_id: input.room_id,
-      uploader_id: authData.user.id,
-      storage_path: input.storage_path,
-      thumbnail_path: thumbnailPath,
-      mime_type: mimeType,
-      size_bytes: bytes.length,
-    }
-    const { data: inserted, error: insertError } = await admin
-      .from('photos')
-      .insert(photo)
-      .select('id, room_id, uploader_id, storage_path, thumbnail_path, mime_type, size_bytes, created_at')
-      .single()
-
-    if (insertError || !inserted) {
-      // Resolve a concurrent or retried insert before deleting anything.
-      const { data: racedPhoto } = await admin
-        .from('photos')
-        .select('id, room_id, uploader_id, storage_path, thumbnail_path, mime_type, size_bytes, created_at')
-        .eq('id', input.photo_id)
-        .maybeSingle()
-      if (
-        racedPhoto?.room_id === input.room_id &&
-        racedPhoto.uploader_id === authData.user.id &&
-        racedPhoto.storage_path === input.storage_path
-      ) return json(200, racedPhoto)
-      if (racedPhoto) return error(409, 'INTERNAL_ERROR', 'Photo ID is already used')
-
-      const paths = [input.storage_path, thumbPath]
-      const { error: cleanupError } = await admin.storage.from(PHOTO_BUCKET).remove(paths)
+    const { data: registration, error: registrationError } = await admin.rpc('register_photo_with_limits', {
+      target_photo_id: input.photo_id,
+      target_room_id: input.room_id,
+      target_uploader_id: authData.user.id,
+      target_storage_path: input.storage_path,
+      target_thumbnail_path: thumbnailPath,
+      target_mime_type: mimeType,
+      target_size_bytes: bytes.length,
+    })
+    if (registrationError || !registration || typeof registration !== 'object') {
+      const { error: cleanupError } = await admin.storage.from(PHOTO_BUCKET).remove([input.storage_path, thumbPath])
       if (cleanupError) console.error('Failed to clean up after photo registration failure', cleanupError)
       return error(500, 'INTERNAL_ERROR', 'Photo registration failed; upload the file again to retry')
     }
 
-    return json(201, inserted)
+    const result = registration as { status?: string; photo?: unknown; remaining_photos?: number; remaining_bytes?: number }
+    if (result.status === 'EXISTING' && result.photo) return json(200, result.photo)
+    if (result.status === 'CREATED' && result.photo) return json(201, result.photo)
+
+    const { error: cleanupError } = await admin.storage.from(PHOTO_BUCKET).remove([input.storage_path, thumbPath])
+    if (cleanupError) console.error('Failed to clean up rejected photo upload', cleanupError)
+    if (result.status === 'PHOTO_LIMIT_EXCEEDED') {
+      return error(409, 'PHOTO_LIMIT_EXCEEDED', 'これ以上投稿できません（100枚まで）', {
+        remaining_photos: result.remaining_photos,
+      })
+    }
+    if (result.status === 'STORAGE_LIMIT_EXCEEDED') {
+      return error(409, 'STORAGE_LIMIT_EXCEEDED', '容量の上限に達しました', {
+        remaining_bytes: result.remaining_bytes,
+      })
+    }
+    return error(result.status === 'ROOM_NOT_FOUND' ? 404 : 409,
+      result.status === 'ROOM_NOT_FOUND' ? 'ROOM_NOT_FOUND' : 'INTERNAL_ERROR',
+      result.status === 'ROOM_NOT_FOUND' ? 'ルームが見つかりません' : 'Photo ID is already used')
   } catch (cause) {
     if (cause instanceof ApiError) return error(ERROR_STATUS[cause.code], cause.code, cause.message)
     console.error('upload-photo failed', cause)
