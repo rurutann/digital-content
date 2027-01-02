@@ -83,7 +83,37 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            [_ in never]: never
+            "delete_photo_and_update_counters":
+{ Args: { "target_photo_id": string,"target_room_id": string,"target_uploader_id": string }; Returns: boolean
+                           },
+"get_room_status":
+{ Args: { "target_room_id": string }; Returns: {
+              "expires_at": string,"id": string,"is_expired": boolean
+            }[]
+                           },
+"is_room_member":
+{ Args: { "target_room_id": string }; Returns: boolean
+                           },
+"k02_storage_object_is_owned":
+{ Args: { "target_bucket_id": string,"target_object_name": string,"target_user_id": string }; Returns: boolean
+                           },
+"register_photo_and_update_counters":
+{ Args: { "target_mime_type": string,"target_photo_id": string,"target_room_id": string,"target_size_bytes": number,"target_storage_path": string,"target_thumbnail_path": string,"target_uploader_id": string }; Returns: {
+              "created_at": string,
+"id": string,
+"mime_type": string,
+"room_id": string,
+"size_bytes": number,
+"storage_path": string,
+"thumbnail_path": string | null,
+"uploader_id": string | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "photos"
+        isOneToOne: true
+        isSetofReturn: false
+      } }
           }
           Enums: {
             [_ in never]: never
