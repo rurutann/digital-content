@@ -253,6 +253,10 @@ const { data, error } = await supabase.functions.invoke('upload-photo', {
 
 **エラー：** `UNAUTHENTICATED`、`NOT_MEMBER`、`ROOM_NOT_FOUND`、`ROOM_EXPIRED`、`PHOTO_LIMIT_EXCEEDED`、`STORAGE_LIMIT_EXCEEDED`、`FILE_TOO_LARGE`、`UNSUPPORTED_FORMAT`
 
+- `PHOTO_LIMIT_EXCEEDED`（409）：`{ code, message, remaining_photos }`。`remaining_photos`は整数で、今回の写真を加える前に、100枚の上限まであと何枚登録できたかを表します。`message`は「これ以上投稿できません（100枚まで）」です。
+- `STORAGE_LIMIT_EXCEEDED`（409）：`{ code, message, remaining_bytes }`。`remaining_bytes`は整数のバイト数で、今回の写真を加える前に、500,000,000バイトの上限まであと何バイト使えたかを表します。`message`は「容量の上限に達しました」です。
+- これらの追加項目は上限に該当するエラーだけに含めます。通常のエラー形式`{ code, message }`は維持します。
+
 - **再試行：** A02は②で同じStorageパスへ`upsert: true`で送信します。③で登録に失敗した場合、サーバーは未登録の元画像と縮小画像を削除します。DB登録済みの同一`photo_id`・同一ユーザー・同一パスへの再試行は、登録済み写真を返してファイルを削除しません。A02は失敗した写真だけを再試行します。
 - ②の前に、端末側でも20MB・形式を確認すると、早めにエラーを出せます（補助）。
 - ②だけ成功して③が呼ばれなかったファイルは、部屋の自動削除（K06）で一緒に消えます。
